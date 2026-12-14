@@ -22,7 +22,25 @@ export function audit(
     pages.flatMap((page) => (page.status === null && check !== httpStatus ? [] : check(page, ctx))),
   );
   const errors = findings.filter((f) => f.severity === 'error').length;
-  return { pages, findings, durationMs, errors, warnings: findings.length - errors };
+  const sources = new Map<string, Set<string>>();
+  for (const finding of findings) {
+    if (finding.check !== 'broken-links') continue;
+    const urls = sources.get(finding.target) ?? new Set<string>();
+    urls.add(finding.url);
+    sources.set(finding.target, urls);
+  }
+  const sharedBrokenLinks = [...sources]
+    .filter(([, urls]) => urls.size > 1)
+    .map(([target, urls]) => ({ target, affectedPages: urls.size }))
+    .sort((a, b) => b.affectedPages - a.affectedPages);
+  return {
+    pages,
+    findings,
+    sharedBrokenLinks,
+    durationMs,
+    errors,
+    warnings: findings.length - errors,
+  };
 }
 
 export function exitCode({ errors, warnings }: CrawlResult, failOn: FailOn) {
@@ -49,6 +67,14 @@ function code(value: string) {
 export function markdown(result: CrawlResult) {
   const lines = ['# QAI crawl', '', summary(result), ''];
   if (!result.findings.length) return lines.join('\n') + '\nNo findings.\n';
+
+  if (result.sharedBrokenLinks.length) {
+    lines.push('## Shared broken links', '', '| Destination | Affected pages |', '| --- | ---: |');
+    for (const { target, affectedPages } of result.sharedBrokenLinks) {
+      lines.push(`| ${code(target)} | ${affectedPages} |`);
+    }
+    lines.push('');
+  }
 
   const counts = new Map<string, { error: number; warn: number }>();
   for (const { url, severity } of result.findings) {

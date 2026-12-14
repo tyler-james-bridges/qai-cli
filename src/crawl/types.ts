@@ -19,12 +19,14 @@ export interface Page {
   responseMs?: number;
 }
 
-export interface Finding {
+export type Finding = {
   url: string;
-  check: 'broken-links' | 'http-status' | 'missing-content' | 'performance' | 'seo-basics';
   severity: Severity;
   message: string;
-}
+} & (
+  | { check: 'broken-links'; target: string }
+  | { check: 'http-status' | 'missing-content' | 'performance' | 'seo-basics' }
+);
 
 export interface Context {
   budgetMs: number;
@@ -41,9 +43,10 @@ export interface CrawlResult {
   warnings: number;
   durationMs: number;
   findings: Finding[];
+  sharedBrokenLinks: { target: string; affectedPages: number }[];
 }
 
-export function findingsFor({ url }: Page, check: Finding['check']) {
+export function findingsFor({ url }: Page, check: Exclude<Finding['check'], 'broken-links'>) {
   const findings: Finding[] = [];
   const add = (severity: Severity, message: string) =>
     findings.push({ url, check, severity, message });

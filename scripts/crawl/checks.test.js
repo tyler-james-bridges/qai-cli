@@ -77,6 +77,33 @@ test('seo-basics checks indexing, canonical and language', () => {
   assert.equal(run({ noindex: true, status: 404 }).warnings, 0);
 });
 
+test('surface shared broken destinations first without dropping page-level evidence', () => {
+  const common = page.url + 'pricing';
+  const pair = page.url + 'docs';
+  const single = page.url + 'archive';
+  const pages = [[pair, single, common], [common, pair], [common]].map((links, i) => ({
+    ...page,
+    links,
+    title: `Guide ${i}`,
+    url: `${page.url}${i}`,
+  }));
+  const statuses = new Map([
+    [pair, 500],
+    [single, 404],
+    [common, 404],
+  ]);
+  const result = audit(pages, { statuses, budgetMs: 1000, checkExternal: false }, 0);
+  assert.equal(result.errors, 6);
+  assert.deepEqual(JSON.parse(json(result)).sharedBrokenLinks, [
+    { target: common, affectedPages: 3 },
+    { target: pair, affectedPages: 2 },
+  ]);
+  const [top, details] = markdown(result).split('## Failing pages');
+  assert.match(top, /pricing` \| 3 \|[\s\S]+docs` \| 2 \|/);
+  assert.doesNotMatch(top, /archive/);
+  assert.match(details, /archive: HTTP 404/);
+});
+
 test('thresholds and markdown snapshot agree with JSON', () => {
   const warning = run({ hasLang: false });
   assert.equal(exitCode(warning, 'warn'), 1);

@@ -1,9 +1,14 @@
 name: QAI crawl self-test
 on:
   push:
-    branches: [feat/firecrawl-site-audit]
+    paths: ['.github/workflows/qai-crawl-self-test.yml']
   pull_request:
   workflow_dispatch:
+    inputs:
+      demonstrate_failure:
+        type: boolean
+        description: Leave the broken fixture red instead of asserting its expected failure
+        default: false
 
 permissions:
   contents: read
@@ -23,14 +28,34 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:4173/clean -o /dev/null
       - uses: ./
         id: crawl
+        continue-on-error: ${{ matrix.page == 'broken' && !inputs.demonstrate_failure }}
         env:
           FIRECRAWL_API_URL: http://127.0.0.1:4173
         with:
           url: http://127.0.0.1:4173/${{ matrix.page }}
           firecrawl-api-key: local-fixture-only
+      - name: Assert audit outcome, report and counts
+        env:
+          PAGE: ${{ matrix.page }}
+          OUTCOME: ${{ steps.crawl.outcome }}
+          REPORT: ${{ steps.crawl.outputs.report-path }}
+          ERRORS: ${{ steps.crawl.outputs.errors }}
+          WARNINGS: ${{ steps.crawl.outputs.warnings }}
+        run: |
+          test -s "$REPORT"
+          if [[ "$PAGE" == 'broken' ]]; then
+            test "$OUTCOME:$ERRORS:$WARNINGS" = 'failure:3:4'
+            grep -F 'missing: HTTP 404' "$REPORT"
+          else
+            test "$OUTCOME:$ERRORS:$WARNINGS" = 'success:0:0'
+            grep -F 'No findings.' "$REPORT"
+          fi
+      - name: Run offline tests on Node 20
+        if: matrix.page == 'clean'
+        run: node --test scripts/crawl/*.test.js
 
   live:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

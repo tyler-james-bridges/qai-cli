@@ -50,6 +50,33 @@ function run(t, origin, args, key = randomUUID()) {
   });
 }
 
+test('replay the public smoke recording through the SDK without contacting the site', async (t) => {
+  const origin = await fixture(t, (req) => {
+    if (req.url === '/v2/map') return require('./fixtures/example-map.json');
+    if (req.url === '/v2/batch/scrape') return { success: true, id: 'example' };
+    assert.equal(req.url, '/v2/batch/scrape/example');
+    return require('./fixtures/example-batch.json');
+  });
+  for (const [threshold, code] of [
+    ['error', 0],
+    ['warn', 1],
+  ]) {
+    const result = await run(t, origin, [
+      'https://example.com',
+      '--limit',
+      '1',
+      '--fail-on',
+      threshold,
+    ]);
+    assert.equal(result.code, code, result.stderr);
+    const data = JSON.parse(result.read('qai-crawl.json'));
+    assert.equal(data.pages[0].title, 'Example Domain');
+    assert.equal(data.pages[0].status, 200);
+    assert.equal(data.pages[0].responseMs, undefined);
+    assert.match(result.read('qai-crawl-report.md'), /Errors: 0 \| Warnings: 3/);
+  }
+});
+
 test('CLI filters map before capping, retries, reconciles missing pages and probes once', async (t) => {
   let maps = 0;
   const heads = [];

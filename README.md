@@ -12,10 +12,10 @@ Evidence-based QA checks from your terminal. The default path fetches a URL, rec
 npm install -g qai-cli
 ```
 
-3.4.1 is on `main` (`feat: live qai check without LLM`). npm publish of `qai-cli@3.4.1` is forthcoming.
+3.5.0 adds `qai crawl`. npm publish still happens only when a `v*` tag is pushed. This repo does not publish from a pull request.
 
 ```bash
-npx qai-cli@3.4.1 check https://canary.0x402.sh/api/health
+npx qai-cli@3.5.0 check https://canary.0x402.sh/api/health
 ```
 
 ## Check a live URL
@@ -23,7 +23,7 @@ npx qai-cli@3.4.1 check https://canary.0x402.sh/api/health
 `qai check` GETs the URL. If you pass a site root, it also GETs `/api/health`. It records status, content-type, and a body snippet, then applies a built-in health contract.
 
 ```bash
-npx qai-cli@3.4.1 check https://canary.0x402.sh/api/health
+npx qai-cli@3.5.0 check https://canary.0x402.sh/api/health
 qai check https://canary.0x402.sh
 qai check https://canary.0x402.sh/api/health
 qai check https://ack-onchain.dev/api/health
@@ -86,6 +86,38 @@ qai flow https://example.com "Open the pricing page" --max-steps 8 --json
 Each step records the chosen action, Jev's latency, and token or cost fields when the response includes them. Jev currently returns `input_tokens` and `output_tokens` only, with no cost field. The command prints a summary with total wall time. `--json` prints that report as one JSON document.
 
 Exit `0` when Jev chooses `done`. Exit `1` when a step fails or `--max-steps` is hit (default 15). If `TYPESAFE_API_KEY` is missing, the command prints `SKIPPED` and exits `0` without opening a browser.
+
+## Crawl a site
+
+`qai crawl` audits every page Firecrawl can see. It writes `qai-crawl-report.md` and `qai-crawl-report.json`, and exits `1` when a finding meets `--fail-on` (default `error`). A missing key, a bad URL, or a Firecrawl failure exits `2` with what to do next. The API key is `FIRECRAWL_API_KEY`. It is not printed and not written into the report.
+
+```bash
+export FIRECRAWL_API_KEY
+qai crawl https://example.com
+qai crawl https://example.com --limit 10 --max-depth 2 --exclude '**/admin/**'
+qai crawl https://example.com --fail-on warn --budget-ms 2000 --check-external --json
+```
+
+| Flag | Default |
+| --- | --- |
+| `--limit` | `100` |
+| `--max-depth` | no depth cap |
+| `--include` / `--exclude` | repeatable pathname globs; exclude wins |
+| `--fail-on` | `error` (`warn` or `never`) |
+| `--report` | `qai-crawl-report.md` (JSON is written next to it) |
+| `--json` | also print the JSON report to stdout |
+| `--budget-ms` | `3000` (crawl-time, not Lighthouse) |
+| `--check-external` | off |
+
+Checks, in short:
+
+- **broken-links** (error): internal link returns 4xx/5xx. HEAD, concurrency 8. External links are a warning and only run with `--check-external`.
+- **http-status** (error): the page is not 2xx. A redirect chain longer than 2 hops is a warning.
+- **missing-content**: near-empty body, missing title, or missing h1 are errors. A missing meta description, a second h1, or a title reused across pages are warnings.
+- **performance**: over the time budget is a warning; over twice the budget is an error. Page weight over 1 MB warns and over 2 MB errors. These are crawl-time signals, not Lighthouse.
+- **seo-basics** (warning): unexpected `noindex`, missing canonical, or missing `lang`.
+
+Details, severities, and the Firecrawl call shape are in [docs/crawl.md](docs/crawl.md).
 
 Recorded pass, fail, and review shapes from canary, ACK, and Morsel live in `scripts/verify/fixtures/live-stack/`. Set `QAI_VERIFY_NOW` to an ISO-8601 timestamp when you replay recorded evidence against a pinned clock.
 
@@ -166,7 +198,19 @@ test('homepage has no critical issues', async ({ page }, testInfo) => {
 
 ### GitHub Action
 
-The published action still runs `scan` and needs a provider key.
+Pass `firecrawl-api-key` and the action runs `qai crawl`. Leave it unset and the action still runs `scan`.
+
+```yaml
+- name: QAI Crawl
+  uses: tyler-james-bridges/qai-cli@v3
+  with:
+    url: ${{ env.PREVIEW_URL }}
+    firecrawl-api-key: ${{ secrets.FIRECRAWL_API_KEY }}
+    limit: '100'
+    fail-on: error
+```
+
+Outputs are `report-path`, `errors`, and `warnings`. The report is uploaded as an artifact. Set `comment: true` to update one sticky pull request comment. `include` and `exclude` are comma-separated globs.
 
 ```yaml
 - name: QAI Scan

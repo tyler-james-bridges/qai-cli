@@ -16,6 +16,8 @@ Firecrawl [batch scrape](https://docs.firecrawl.dev/features/batch-scrape) fetch
 
 ## Interpret findings
 
+When multiple pages link to the same broken destination, the report lists that destination first under **Shared broken links**. Start with the destination affecting the most pages. JSON exposes the same list as `sharedBrokenLinks`, with `target` and `affectedPages`. The full findings still count every affected source page.
+
 `--fail-on never` ignores audit findings, including failed page fetches. It still exits `2` if Firecrawl returns an invalid batch ID, a document without a usable URL, or a malformed HTTP status. In that case, the CLI cannot produce a trustworthy report.
 
 - Link checks reuse page results, including redirect destinations. For other links the runner makes up to eight concurrent HEAD requests, once per URL. Path filters restrict scrapes, not HEAD requests. HEAD does not follow redirects or send the Firecrawl key. Some servers reject HEAD even when GET works. The runner blocks nonpublic addresses except the exact loopback IP origin used for local fixtures.

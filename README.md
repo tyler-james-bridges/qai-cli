@@ -41,6 +41,19 @@ qai check https://example.com/api/health --out report.txt
 
 ## Audit a site or PR preview
 
+### Try the 100-page demo without a key
+
+From a checkout with Node 20+ and npm 10+, run:
+
+```bash
+npm ci
+npm run demo:crawl
+```
+
+One broken pricing link affects 100 guides. The demo runs the real CLI against a local Firecrawl v2 fixture, counts HEAD requests and prints the report directory. It checks that the first audit exits `1` and the next exits `0` after the destination starts returning 200. It needs no API credits. The demo itself succeeds only if both results match.
+
+### Run a live audit
+
 Set `FIRECRAWL_API_KEY` in your environment. Use a public URL that Firecrawl can reach. Start with a small limit to control credit use.
 
 ```bash

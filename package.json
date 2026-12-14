@@ -48,6 +48,7 @@
   "scripts": {
     "start": "node src/index.js",
     "build": "tsc",
+    "demo:crawl": "npm run build && node scripts/crawl/demo.js",
     "prepare": "npm run build",
     "lint": "eslint scripts/ src/ && tsc --noEmit && prettier --check 'src/crawl/**/*.ts'",
     "lint:fix": "eslint scripts/ src/ --fix",

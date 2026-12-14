@@ -1,0 +1,56 @@
+name: QAI crawl self-test
+on:
+  push:
+    branches: [feat/firecrawl-site-audit]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [clean, broken]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Serve local site and Firecrawl v2 adapter
+        run: |
+          node scripts/crawl/site.js &
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:4173/clean -o /dev/null
+      - uses: ./
+        id: crawl
+        env:
+          FIRECRAWL_API_URL: http://127.0.0.1:4173
+        with:
+          url: http://127.0.0.1:4173/${{ matrix.page }}
+          firecrawl-api-key: local-fixture-only
+
+  live:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Smoke test one public page
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+        run: |
+          if [[ -z "$FIRECRAWL_API_KEY" ]]; then exit 0; fi
+          node -r ./scripts/crawl/record.js src/index.js crawl https://example.com --limit 1 --fail-on never
+          node -e 'if (require("./qai-crawl.json").pages[0]?.status !== 200) process.exit(1)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-smoke
+          path: |
+            qai-crawl-report.md
+            qai-crawl.json
+            example-*.json
+          if-no-files-found: ignore

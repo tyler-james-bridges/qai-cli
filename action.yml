@@ -1,5 +1,5 @@
 name: 'qai'
-description: 'AI-powered QA engineer. Code review, testing, and bug detection. Supports multiple LLM providers.'
+description: 'QA checks and site crawl audits. Pass firecrawl-api-key to run qai crawl; otherwise this runs the scan action.'
 author: 'tyler-james-bridges'
 
 branding:
@@ -8,8 +8,37 @@ branding:
 
 inputs:
   url:
-    description: 'URL to test'
+    description: 'URL to test or crawl'
     required: true
+
+  firecrawl-api-key:
+    description: 'Firecrawl API key. When set, the action runs qai crawl instead of scan.'
+    required: false
+    default: ''
+  firecrawl-api-url:
+    description: 'Optional Firecrawl API base URL. Used for a self-hosted API or a CI mock.'
+    required: false
+    default: ''
+  limit:
+    description: 'Maximum pages to crawl'
+    required: false
+    default: '100'
+  fail-on:
+    description: 'Crawl failure threshold: error, warn, or never'
+    required: false
+    default: 'error'
+  include:
+    description: 'Comma-separated crawl include globs'
+    required: false
+    default: ''
+  exclude:
+    description: 'Comma-separated crawl exclude globs'
+    required: false
+    default: ''
+  comment:
+    description: 'Update a sticky pull request comment with the crawl report'
+    required: false
+    default: 'false'
 
   # Provider selection (auto-detected if not specified)
   provider:
@@ -70,6 +99,15 @@ inputs:
     default: 'markdown'
 
 outputs:
+  report-path:
+    description: 'Path to the crawl markdown report'
+    value: ${{ steps.crawl.outputs.report-path }}
+  errors:
+    description: 'Number of crawl errors'
+    value: ${{ steps.crawl.outputs.errors }}
+  warnings:
+    description: 'Number of crawl warnings'
+    value: ${{ steps.crawl.outputs.warnings }}
   report:
     description: 'Path to the QA report file'
   screenshots:
@@ -94,11 +132,42 @@ runs:
         npm ci
 
     - name: Install Playwright
+      if: inputs.firecrawl-api-key == ''
       shell: bash
       run: npx playwright install chromium --with-deps
 
+    - name: Crawl
+      id: crawl
+      if: inputs.firecrawl-api-key != ''
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_LIMIT: ${{ inputs.limit }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_INCLUDE: ${{ inputs.include }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_API_URL: ${{ inputs.firecrawl-api-url }}
+        FIRECRAWL_API_KEY: ${{ inputs.firecrawl-api-key }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/crawl/action-run.sh"
+
+    - name: Upload crawl report
+      if: always() && inputs.firecrawl-api-key != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: qai-crawl-report-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          qai-crawl-report.md
+          qai-crawl-report.json
+        retention-days: 14
+        if-no-files-found: warn
+        overwrite: true
+
     - name: Run QA Tests
       id: qa-test
+      if: inputs.firecrawl-api-key == ''
       shell: bash
       env:
         INPUT_URL: ${{ inputs.url }}
@@ -120,7 +189,7 @@ runs:
 
     - name: Upload Screenshots
       uses: actions/upload-artifact@v4
-      if: always()
+      if: always() && inputs.firecrawl-api-key == ''
       with:
         name: qa-screenshots-${{ github.run_number }}
         path: screenshots/
@@ -129,7 +198,7 @@ runs:
 
     - name: Upload Report
       uses: actions/upload-artifact@v4
-      if: always()
+      if: always() && inputs.firecrawl-api-key == ''
       with:
         name: qa-report-${{ github.run_number }}
         path: qa-report.*
@@ -137,7 +206,7 @@ runs:
         if-no-files-found: ignore
 
     - name: Check for critical bugs
-      if: ${{ inputs.fail_on_bugs == 'true' }}
+      if: inputs.fail_on_bugs == 'true' && inputs.firecrawl-api-key == ''
       shell: bash
       run: |
         if [ -f "qa-report.json" ]; then

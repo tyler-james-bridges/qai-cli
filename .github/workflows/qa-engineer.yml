@@ -62,11 +62,11 @@ permissions:
 
 env:
   NODE_VERSION: '20'
-  PLAYWRIGHT_VERSION: '1.48.0'
 
 jobs:
   qa-test:
-    runs-on: ubuntu-latest
+    # The locked Playwright version has no Chromium dependencies for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
 
     steps:
@@ -170,9 +170,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Dependencies
         run: npm ci

@@ -6,6 +6,10 @@ screenshots/
 
 # Reports (generated during testing)
 qa-report.md
+qai-crawl-report.md
+qai-crawl-report.json
+qai-crawl-live.md
+qai-crawl-live.json
 
 # OS files
 .DS_Store

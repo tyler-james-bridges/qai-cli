@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.5.0
+
+- Add `qai crawl <url>`. Firecrawl maps the site, then batch-scrapes those URLs (or crawls when map returns nothing). Each page is audited, and the command writes a markdown report plus JSON. Exit 1 when findings meet `--fail-on` (default `error`). Exit 2 when the key is missing, the URL is bad, or Firecrawl fails.
+- Run that audit from the root GitHub Action by passing `firecrawl-api-key`. Scan still runs when the key is omitted. The action uploads the report and can update a sticky pull request comment.
+
 ## Unreleased
 
 - Add `qai flow <url> <goal>`. Playwright snapshots the page; Jev picks one action from that closed set; only `--data` values are typed. Each step logs the action, Jev latency, and token or cost fields when the API returns them, plus total wall time.

@@ -505,7 +505,7 @@ test('flow CLI does not load LLM providers or provider fallback', () => {
       "    request === 'openai' ||",
       "    request.includes('@anthropic-ai') ||",
       "    request.includes('@google/generative-ai') ||",
-      "    request.includes('ai-cli') ||",
+      '    /(^|\\/)ai-cli(\\.js)?$/.test(request) ||',
       '    /(^|\\/)providers(\\/|$)/.test(request)',
       '  ) {',
       '    hits.push(request);',

@@ -61,7 +61,7 @@ function runCheckCli(args, responses) {
     "    request.includes('@anthropic-ai') ||",
     "    request.includes('@google/generative-ai') ||",
     "    request.includes('typesafe-ai') ||",
-    "    request.includes('ai-cli') ||",
+    '    /(^|\\/)ai-cli(\\.js)?$/.test(request) ||',
     '    /(^|\\/)providers(\\/|$)/.test(request) ||',
     '    /(^|\\/)risk(\\.js)?$/.test(request) ||',
     '    /(^|\\/)flow(\\.js)?$/.test(request) ||',

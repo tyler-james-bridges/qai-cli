@@ -12,10 +12,11 @@ Evidence-based QA checks from your terminal. The default path fetches a URL, rec
 npm install -g qai-cli
 ```
 
-3.4.1 is on `main` (`feat: live qai check without LLM`). npm publish of `qai-cli@3.4.1` is forthcoming.
+Until 3.4.0 is published, run the new commands from a checkout with Node 20+:
 
 ```bash
-npx qai-cli@3.4.1 check https://canary.0x402.sh/api/health
+npm ci
+node src/index.js check https://canary.0x402.sh/api/health
 ```
 
 ## Check a live URL
@@ -23,7 +24,6 @@ npx qai-cli@3.4.1 check https://canary.0x402.sh/api/health
 `qai check` GETs the URL. If you pass a site root, it also GETs `/api/health`. It records status, content-type, and a body snippet, then applies a built-in health contract.
 
 ```bash
-npx qai-cli@3.4.1 check https://canary.0x402.sh/api/health
 qai check https://canary.0x402.sh
 qai check https://canary.0x402.sh/api/health
 qai check https://ack-onchain.dev/api/health
@@ -38,6 +38,54 @@ A bare URL is the same as `check`. JSON health with `status` matching `healthy` 
 qai check https://example.com/api/health --json
 qai check https://example.com/api/health --out report.txt
 ```
+
+## Audit a site or PR preview
+
+Set `FIRECRAWL_API_KEY` in your environment. Use a public URL that Firecrawl can reach. Start with a small limit to control credit use.
+
+```bash
+qai crawl https://example.com --limit 1
+qai crawl https://preview.example.org --include '/docs/**' --exclude '/docs/drafts/**' --fail-on warn
+```
+
+Open `qai-crawl-report.md` for the failing pages and findings. `qai-crawl.json` includes the page evidence. Each run replaces both files. The command exits `0` below the threshold, `1` when findings meet it, and `2` for input, service or output failures. `--fail-on never` still exits `2` for tool errors.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--limit <n>` | `100` | Maximum pages after filtering and deduplication |
+| `--max-depth <n>` | `3` | Maximum path segments, starting at `0` for `/` |
+| `--include <glob>` | All paths | Only scrape matching paths |
+| `--exclude <glob>` | None | Skip matching paths, even if included |
+| `--check-external` | Off | Also check external links with HEAD |
+| `--fail-on <level>` | `error` | `error`, `warn` (includes errors), or `never` |
+| `--report <path>` | `qai-crawl-report.md` | Markdown destination |
+| `--json <path>` | `qai-crawl.json` | JSON destination |
+| `--timeout <duration>` | `120s` | Total deadline in `ms`, `s` or `m` |
+| `--budget-ms <n>` | `3000` | Response time budget per page |
+
+| Check | Errors | Warnings |
+| --- | --- | --- |
+| `broken-links` | Failed internal links or HTTP 4xx/5xx | Broken external links when enabled |
+| `http-status` | Failed page or non-2xx response | More than two redirects |
+| `missing-content` | Fewer than 200 markdown characters or missing title | Missing description, missing or multiple h1s, duplicate titles |
+| `performance` | Response over twice the budget | Response over budget or HTML over 2 MiB |
+| `seo-basics` | None | `noindex` on a 200 page, missing canonical or missing `lang` |
+
+Performance findings use crawl-time signals, not Lighthouse scores. The CLI skips unavailable timings and redirect counts. See [how discovery and link checks work](docs/crawl.md).
+
+### GitHub Action for previews
+
+Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview deploys. Use a commit SHA until the maintainer creates the `v3` ref.
+
+```yaml
+- uses: tyler-james-bridges/qai-cli@v3
+  with:
+    url: ${{ steps.preview.outputs.url }}
+    firecrawl-api-key: ${{ secrets.FIRECRAWL_API_KEY }}
+    fail-on: error
+```
+
+The action uploads both reports and writes the step summary before applying the threshold. Optional inputs: `limit`, `include`, `exclude`, `fail-on` and `comment`. Set `comment: true` and grant `pull-requests: write` to update one comment on `pull_request`. The outputs are `report-path`, `errors` and `warnings`.
 
 ## Replay a verification contract
 
@@ -164,13 +212,13 @@ test('homepage has no critical issues', async ({ page }, testInfo) => {
 });
 ```
 
-### GitHub Action
+### AI scan action
 
-The published action still runs `scan` and needs a provider key.
+Existing scan workflows should use the `scan` subdirectory and a provider key.
 
 ```yaml
 - name: QAI Scan
-  uses: tyler-james-bridges/qai-cli@main
+  uses: tyler-james-bridges/qai-cli/scan@main
   with:
     url: ${{ env.PREVIEW_URL }}
     viewports: desktop,mobile

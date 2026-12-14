@@ -1,6 +1,6 @@
 {
   "name": "qai-cli",
-  "version": "3.4.1",
+  "version": "3.4.0",
   "description": "Evidence-based QA checks for live URLs and agent completion claims. Optional AI for scan, review, and generate.",
   "main": "src/analyze.js",
   "types": "src/types.d.ts",

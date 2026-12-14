@@ -141,6 +141,50 @@ test('CLI filters map before capping, retries, reconciles missing pages and prob
   assert.deepEqual(heads, ['/not-found']);
 });
 
+test('invalid batch evidence is a tool error even when findings cannot fail CI', async (t) => {
+  const key = randomUUID();
+  for (const scenario of ['missing job id', 'unidentified document', 'invalid status']) {
+    const origin = await fixture(t, (req) => {
+      if (req.url === '/v2/map') return { success: true, links: [] };
+      if (req.url === '/v2/batch/scrape') {
+        return scenario === 'missing job id' ? { success: true } : { success: true, id: 'test' };
+      }
+      const metadata =
+        scenario === 'unidentified document'
+          ? { statusCode: 200 }
+          : { sourceURL: origin, statusCode: 'unknown' };
+      return { success: true, status: 'completed', data: [{ metadata, title: key }] };
+    });
+    const result = await run(t, origin, [origin, '--fail-on', 'never'], key);
+    assert.equal(result.code, 2, scenario);
+    assert.match(result.stderr, /Firecrawl.*retry/i);
+    assert.ok(!(result.stdout + result.stderr).includes(key));
+    assert.equal(result.read('summary.md'), 'Earlier step\n');
+  }
+});
+
+test('a failed batch start retries with the same idempotency key', async (t) => {
+  const ids = [];
+  const origin = await fixture(t, (req, res) => {
+    if (req.url === '/v2/map') return { success: true, links: [] };
+    if (req.url === '/v2/batch/scrape') {
+      ids.push(req.headers['x-idempotency-key']);
+      if (ids.length === 1) {
+        res.statusCode = 503;
+        return { success: false };
+      }
+      return { success: true, id: 'retry' };
+    }
+    return { success: true, status: 'completed', total: 1, completed: 0, data: [] };
+  });
+  const result = await run(t, origin, [origin]);
+  assert.equal(result.code, 1, result.stderr);
+  assert.equal(ids.length, 2);
+  assert.ok(ids[0]);
+  assert.equal(ids[0], ids[1]);
+  assert.match(result.read('qai-crawl-report.md'), /Page fetch failed/);
+});
+
 test('bad input, missing key, rejected key and deadline are tool errors even with never', async (t) => {
   const key = randomUUID();
   const origin = await fixture(t, (req, res, body) => {

@@ -16,6 +16,8 @@ Firecrawl [batch scrape](https://docs.firecrawl.dev/features/batch-scrape) fetch
 
 ## Interpret findings
 
+`--fail-on never` ignores audit findings, including failed page fetches. It still exits `2` if Firecrawl returns an invalid batch ID, a document without a usable URL, or a malformed HTTP status. In that case, the CLI cannot produce a trustworthy report.
+
 - Link checks reuse page results, including redirect destinations. For other links the runner makes up to eight concurrent HEAD requests, once per URL. Path filters restrict scrapes, not HEAD requests. HEAD does not follow redirects or send the Firecrawl key. Some servers reject HEAD even when GET works. The runner blocks nonpublic addresses except the exact loopback IP origin used for local fixtures.
 - Response times and redirect counts depend on metadata. Total job duration includes discovery, polling and link checks. HTML weight counts UTF-8 bytes without images, scripts or other downloads.
 - Previews often set `noindex` on purpose. Keep `--fail-on error` if that warning should not block a merge.

@@ -4,6 +4,10 @@ import { Firecrawl, SdkError } from '@mendable/firecrawl-js';
 import { CrawlError, httpUrl, Options } from './options';
 import { toPage } from './page';
 
+function invalidResponse(field: string): never {
+  throw new CrawlError(`Invalid Firecrawl ${field}. Check Firecrawl service status and retry.`);
+}
+
 // Never propagate SDK errors: their details can contain request headers or response bodies.
 async function request<T>(send: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -63,6 +67,7 @@ export async function fetchPages(options: Options, apiKey: string) {
       },
     }),
   );
+  if (typeof id !== 'string' || !id.trim()) invalidResponse('batch ID');
 
   for (;;) {
     const job = await request(() => client.getBatchScrapeStatus(id));
@@ -76,10 +81,21 @@ export async function fetchPages(options: Options, apiKey: string) {
       );
     }
     // A batch may be out of order or omit failed targets. Preserve discovery order and gaps.
+    if (!Array.isArray(job.data)) invalidResponse('batch data');
     const byUrl = new Map<string, (typeof job.data)[number]>();
     for (const doc of job.data) {
-      const source = httpUrl(doc.metadata?.sourceURL ?? doc.metadata?.url, seed);
-      if (source) byUrl.set(source.href, doc);
+      const meta = doc?.metadata;
+      const source = httpUrl(meta?.sourceURL ?? meta?.url, seed);
+      if (!source) invalidResponse('document URL');
+      const status = meta?.statusCode;
+      if (
+        status !== undefined &&
+        status !== 0 &&
+        (!Number.isInteger(status) || status < 100 || status > 599)
+      ) {
+        invalidResponse('document status');
+      }
+      byUrl.set(source.href, doc);
     }
     return urls.map((url) => toPage(url, byUrl.get(url)));
   }

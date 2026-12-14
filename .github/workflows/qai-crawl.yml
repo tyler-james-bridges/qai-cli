@@ -1,0 +1,161 @@
+name: QAI Crawl
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Serve fixture sites
+        run: |
+          node scripts/crawl/serve-fixtures.js --site-broken 8765 --site-clean 8766 --api 8877 \
+            > "$RUNNER_TEMP/fixtures.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/fixtures.pid"
+          for _ in $(seq 1 50); do
+            if curl -sf http://127.0.0.1:8877/health >/dev/null \
+              && curl -sf -o /dev/null http://127.0.0.1:8765/ \
+              && curl -sf -o /dev/null http://127.0.0.1:8766/; then
+              exit 0
+            fi
+            sleep 0.2
+          done
+          cat "$RUNNER_TEMP/fixtures.log"
+          exit 1
+
+      - name: Audit broken fixture
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          url: http://127.0.0.1:8765/
+          firecrawl-api-key: fc-fixture-key-not-real
+          firecrawl-api-url: http://127.0.0.1:8877
+          limit: '10'
+          fail-on: error
+
+      - name: Save broken report
+        if: always()
+        run: |
+          cp qai-crawl-report.md "$RUNNER_TEMP/broken.md"
+          cp qai-crawl-report.json "$RUNNER_TEMP/broken.json"
+
+      - name: Audit clean fixture
+        id: clean
+        uses: ./
+        with:
+          url: http://127.0.0.1:8766/
+          firecrawl-api-key: fc-fixture-key-not-real
+          firecrawl-api-url: http://127.0.0.1:8877
+          limit: '10'
+          fail-on: error
+
+      - name: Save clean report
+        if: always()
+        run: |
+          cp qai-crawl-report.md "$RUNNER_TEMP/clean.md"
+          cp qai-crawl-report.json "$RUNNER_TEMP/clean.json"
+
+      - name: Prove the audit fails and passes
+        if: always()
+        run: |
+          echo "broken outcome=${{ steps.broken.outcome }} errors=${{ steps.broken.outputs.errors }} warnings=${{ steps.broken.outputs.warnings }}"
+          echo "clean outcome=${{ steps.clean.outcome }} errors=${{ steps.clean.outputs.errors }} warnings=${{ steps.clean.outputs.warnings }}"
+          echo "----- broken report -----"
+          cat "$RUNNER_TEMP/broken.md"
+          echo "----- clean report -----"
+          cat "$RUNNER_TEMP/clean.md"
+          test "${{ steps.broken.outcome }}" = "failure"
+          test "${{ steps.broken.outputs.errors }}" -gt 0
+          test "${{ steps.clean.outcome }}" = "success"
+          test "${{ steps.clean.outputs.errors }}" -eq 0
+          test "${{ steps.clean.outputs.warnings }}" -eq 0
+
+      - name: Upload self-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qai-crawl-self-test
+          path: |
+            ${{ runner.temp }}/broken.md
+            ${{ runner.temp }}/broken.json
+            ${{ runner.temp }}/clean.md
+            ${{ runner.temp }}/clean.json
+          if-no-files-found: warn
+
+  live-smoke:
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Live Firecrawl smoke
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+        run: |
+          if [ -z "${FIRECRAWL_API_KEY:-}" ]; then
+            echo "FIRECRAWL_API_KEY is empty, so the live smoke cannot run."
+            echo "Fork pull requests skip this job. On this repository the secret should be present."
+            exit 2
+          fi
+          set +e
+          node src/index.js crawl https://books.toscrape.com/ \
+            --limit 10 \
+            --fail-on never \
+            --report qai-crawl-live.md
+          code=$?
+          set -e
+          echo "live_exit=$code"
+          if [ -f qai-crawl-live.md ]; then
+            echo "----- live report -----"
+            cat qai-crawl-live.md
+          fi
+          if [ "$code" -eq 2 ]; then
+            echo "Live smoke hit a tool error. Check the Firecrawl key and https://status.firecrawl.dev, then rerun."
+            exit 2
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "Live smoke exited $code. --fail-on never should exit 0 unless the tool fails."
+            exit "$code"
+          fi
+
+      - name: Upload live report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qai-crawl-live
+          path: |
+            qai-crawl-live.md
+            qai-crawl-live.json
+          if-no-files-found: warn
+
+  live-smoke-fork:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip live smoke on fork pull requests
+        run: echo "Skipping live Firecrawl smoke for a fork pull request. Secrets are not available on fork PRs."

@@ -18,6 +18,10 @@ if (command === 'check' || isHttpUrl(command)) {
   // Loaded only for flow so check/verify never import Playwright or the TypeSafe SDK.
   const { runFlow } = require('./flow');
   runFlow().catch(handleVerifyError);
+} else if (command === 'crawl') {
+  // Loaded only for crawl so check/verify never import the Firecrawl SDK.
+  const { runCrawl } = require('./crawl/run');
+  runCrawl();
 } else if (command === 'review' || command === 'generate' || command === 'scan') {
   // Loaded only for optional AI commands so check/verify never import providers.
   const { dispatch } = require('./ai-cli');
@@ -51,6 +55,7 @@ Usage:
   qai verify <contract> [options]   Replay a reviewed verification contract
   qai risk [pr] [options]           Change-risk score for a local or PR diff
   qai flow <url> <goal> [options]   Playwright steps chosen by Jev
+  qai crawl <url>                   Audit a site with Firecrawl
   qai help                          Show this help
   qai --version                     Show version
 
@@ -79,6 +84,20 @@ Flow options:
   --data <key=value>          Fixed text when the key matches the field name
   --max-steps <n>             Stop after n actions (default: 15, max: 100)
   --json                      Emit one JSON document to stdout
+
+Crawl options (needs FIRECRAWL_API_KEY):
+  <url>                       Site or preview URL to audit
+  --limit <n>                 Max pages (default: 100)
+  --max-depth <n>             Extra path segments below the seed
+  --include <glob>            Keep matching URLs (repeatable)
+  --exclude <glob>            Drop matching URLs (repeatable)
+  --fail-on <level>           error | warn | never (default: error)
+  --report <path>             Markdown report (default: qai-crawl-report.md)
+  --json                      Also print the JSON report to stdout
+  --budget-ms <n>             Crawl-time response budget (default: 3000)
+  --check-external            HEAD-check links on other hosts
+  Exit 0 clean, 1 findings at or above --fail-on, 2 tool error.
+  See docs/crawl.md.
 
 Exit codes:
   0  PASS / AUTO-OK / flow done / skipped (no TYPESAFE_API_KEY)
@@ -129,6 +148,7 @@ Examples:
   qai risk --base main
   qai risk 42
   qai flow http://127.0.0.1:3000 "Create a board, list, and card" --data board=Trip
+  qai crawl https://example.com --limit 10
   qai scan https://mysite.com
   qai review 42
   qai generate src/utils.ts --dry-run

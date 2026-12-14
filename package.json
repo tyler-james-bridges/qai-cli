@@ -1,7 +1,7 @@
 {
   "name": "qai-cli",
-  "version": "3.4.1",
-  "description": "Evidence-based QA checks for live URLs and agent completion claims. Optional AI for scan, review, and generate.",
+  "version": "3.5.0",
+  "description": "Evidence-based QA checks for live URLs, site crawl audits, and agent completion claims. Optional AI for scan, review, and generate.",
   "main": "src/analyze.js",
   "types": "src/types.d.ts",
   "bin": {
@@ -58,6 +58,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.74.0",
     "@google/generative-ai": "^0.24.1",
+    "@mendable/firecrawl-js": "^4.60.0",
     "@typesafe-ai/sdk": "^0.6.0",
     "openai": "^6.21.0",
     "pixelmatch": "^7.1.0",

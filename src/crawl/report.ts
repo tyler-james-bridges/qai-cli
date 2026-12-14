@@ -1,0 +1,69 @@
+import { brokenLinks } from './checks/broken-links';
+import { httpStatus } from './checks/http-status';
+import { missingContent, titleKey } from './checks/missing-content';
+import { performance } from './checks/performance';
+import { seoBasics } from './checks/seo-basics';
+import type { Context, CrawlResult, FailOn, Page } from './types';
+
+const checks = [brokenLinks, httpStatus, missingContent, performance, seoBasics];
+
+export function audit(
+  pages: Page[],
+  options: Omit<Context, 'titles'>,
+  durationMs: number,
+): CrawlResult {
+  const titles = new Map<string, number>();
+  for (const page of pages) {
+    const key = titleKey(page.title);
+    titles.set(key, (titles.get(key) ?? 0) + 1);
+  }
+  const ctx = { ...options, titles };
+  const findings = checks.flatMap((check) =>
+    pages.flatMap((page) => (page.status === null && check !== httpStatus ? [] : check(page, ctx))),
+  );
+  const errors = findings.filter((f) => f.severity === 'error').length;
+  return { pages, findings, durationMs, errors, warnings: findings.length - errors };
+}
+
+export function exitCode({ errors, warnings }: CrawlResult, failOn: FailOn) {
+  if (failOn === 'never') return 0;
+  return errors || (failOn === 'warn' && warnings) ? 1 : 0;
+}
+
+export function json(result: CrawlResult) {
+  return JSON.stringify(result, null, 2) + '\n';
+}
+
+export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
+  return `Pages crawled: ${pages.length} | Errors: ${errors} | Warnings: ${warnings} | Duration: ${durationMs} ms`;
+}
+
+// Keep untrusted URLs inside a single code span, even in GitHub tables and comments.
+function code(value: string) {
+  return '`' + value.replace(/[`|\r\n]/g, encodeURIComponent) + '`';
+}
+
+export function markdown(result: CrawlResult) {
+  const lines = ['# QAI crawl', '', summary(result), ''];
+  if (!result.findings.length) return lines.join('\n') + 'No findings.\n';
+
+  const counts = new Map<string, { error: number; warn: number }>();
+  for (const { url, severity } of result.findings) {
+    const count = counts.get(url) ?? { error: 0, warn: 0 };
+    count[severity]++;
+    counts.set(url, count);
+  }
+  lines.push('## Failing pages', '', '| URL | Errors | Warnings |', '| --- | ---: | ---: |');
+  for (const [url, count] of counts) {
+    lines.push(`| ${code(url)} | ${count.error} | ${count.warn} |`);
+  }
+  lines.push('', '## Findings');
+  let group;
+  for (const { check, url, severity, message } of result.findings) {
+    if (group !== check) lines.push('', `### ${check}`, '');
+    group = check;
+    const text = check === 'broken-links' ? code(message) : message;
+    lines.push(`- **${severity}** ${code(url)} ${text}`);
+  }
+  return lines.join('\n') + '\n';
+}

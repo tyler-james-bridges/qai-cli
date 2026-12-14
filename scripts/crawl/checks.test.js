@@ -58,7 +58,10 @@ test('missing-content distinguishes missing titles and short pages from metadata
   assert.equal(run({ h1Count: 2 }).warnings, 1);
   const second = { ...page, url: page.url + 'copy', title: ' HELLO ' };
   const duplicate = audit([page, second], { statuses: new Map(), budgetMs: 1 }, 0);
-  assert.deepEqual(duplicate.findings.map((f) => f.url), [page.url, second.url]);
+  assert.deepEqual(
+    duplicate.findings.map((f) => f.url),
+    [page.url, second.url],
+  );
 });
 
 test('performance uses strict crawl-time budgets, not job duration', () => {

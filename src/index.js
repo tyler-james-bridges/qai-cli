@@ -8,6 +8,9 @@ const command = process.argv[2];
 
 if (command === 'check' || isHttpUrl(command)) {
   runCheck().catch(handleVerifyError);
+} else if (command === 'crawl') {
+  if (process.argv[3] === '--help' || process.argv[3] === '-h') printHelp();
+  else require('../dist/crawl').runCrawl(process.argv.slice(3));
 } else if (command === 'verify') {
   runVerify().catch(handleVerifyError);
 } else if (command === 'risk') {
@@ -48,6 +51,7 @@ qai v${pkg.version} - evidence-based QA checks. Optional AI for scan, review, ge
 Usage:
   qai check <url>                   Live HTTP health check (no API key)
   qai <url>                         Same as check
+  qai crawl <url> [options]         Audit a site with Firecrawl (FIRECRAWL_API_KEY)
   qai verify <contract> [options]   Replay a reviewed verification contract
   qai risk [pr] [options]           Change-risk score for a local or PR diff
   qai flow <url> <goal> [options]   Playwright steps chosen by Jev
@@ -58,6 +62,19 @@ Check options:
   <url>                       http(s) URL. Bare sites also probe /api/health
   --json                      Emit one JSON document to stdout
   --out <path>                Persist report without overwriting files
+
+Crawl options:
+  --limit <n>                 Pages to scrape (default 100)
+  --max-depth <n>             URL path segments (default 3)
+  --include <glob>            Include matching paths
+  --exclude <glob>            Skip matching paths
+  --check-external            Also HEAD-check external links (warnings)
+  --fail-on error|warn|never  Failure threshold (default error)
+  --report <path>             Markdown (default qai-crawl-report.md)
+  --json <path>               JSON (default qai-crawl.json)
+  --timeout <duration>        Overall deadline (default 120s)
+  --budget-ms <n>             Crawl-time response budget (default 3000)
+  Exit 0 below threshold, 1 for findings at threshold, 2 for tool errors.
 
 Verify options:
   <contract>                  Reviewed JSON verification contract

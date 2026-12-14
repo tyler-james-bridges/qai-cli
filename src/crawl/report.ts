@@ -30,8 +30,11 @@ export function exitCode({ errors, warnings }: CrawlResult, failOn: FailOn) {
   return errors || (failOn === 'warn' && warnings) ? 1 : 0;
 }
 
-export function json(result: CrawlResult) {
-  return JSON.stringify(result, null, 2) + '\n';
+export function json(result: CrawlResult, clean = (value: string) => value) {
+  return (
+    JSON.stringify(result, (_, value) => (typeof value === 'string' ? clean(value) : value), 2) +
+    '\n'
+  );
 }
 
 export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
@@ -45,7 +48,7 @@ function code(value: string) {
 
 export function markdown(result: CrawlResult) {
   const lines = ['# QAI crawl', '', summary(result), ''];
-  if (!result.findings.length) return lines.join('\n') + 'No findings.\n';
+  if (!result.findings.length) return lines.join('\n') + '\nNo findings.\n';
 
   const counts = new Map<string, { error: number; warn: number }>();
   for (const { url, severity } of result.findings) {

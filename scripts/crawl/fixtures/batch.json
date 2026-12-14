@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "status": "completed",
+  "total": 2,
+  "completed": 2,
+  "data": [
+    {
+      "metadata": {
+        "sourceURL": "/docs/start",
+        "url": "/docs/current",
+        "statusCode": 200,
+        "responseTimeMs": 301,
+        "redirectCount": 3
+      },
+      "html": "<html lang='en'><head><title>Docs</title><meta content='Instructions' name='description'><link href='/docs/current' rel='canonical'></head><body><h1>Docs</h1></body></html>",
+      "markdown": "Short page.",
+      "links": ["gone", "/not-found", "/not-found#again", "mailto:help@example.org", "https://elsewhere.invalid/"]
+    }
+  ]
+}

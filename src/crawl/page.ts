@@ -18,6 +18,7 @@ export function toPage(url: string, document?: Document): Page {
   const meta = document?.metadata ?? {};
   const finalUrl = httpUrl(meta.url, url)?.href ?? url;
   const html = document?.rawHtml ?? document?.html;
+  let linkBase: string | undefined;
   let ignoredDepth = 0;
   let h1Count = 0;
   let title = '';
@@ -33,6 +34,10 @@ export function toPage(url: string, document?: Document): Page {
         return;
       }
       if (tag === 'html') lang = attrs.lang?.trim() ?? lang;
+      // Only the first base with an href applies. Resolve it against the final document URL.
+      if (tag === 'base' && attrs.href !== undefined && linkBase === undefined) {
+        linkBase = httpUrl(attrs.href, finalUrl)?.href ?? finalUrl;
+      }
       if (tag === 'title') inTitle = true;
       if (tag === 'h1') h1Count++;
       if (tag === 'link' && attrs.href?.trim() && canonicalRel.test(attrs.rel ?? '')) {
@@ -58,7 +63,7 @@ export function toPage(url: string, document?: Document): Page {
 
   const links = new Set<string>();
   for (const raw of document?.links ?? []) {
-    const link = httpUrl(raw, finalUrl);
+    const link = httpUrl(raw, linkBase ?? finalUrl);
     if (link) links.add(link.href);
   }
   const status = numeric(meta.statusCode);
@@ -67,6 +72,7 @@ export function toPage(url: string, document?: Document): Page {
     finalUrl,
     status: status && !(meta.error && status < 400) ? status : null,
     links: [...links],
+    linksAvailable: Array.isArray(document?.links),
     title: title.trim() || text(meta.title),
     description: description || text(meta.description),
     markdownLength: text(document?.markdown).length,

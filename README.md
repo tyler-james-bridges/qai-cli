@@ -1,17 +1,19 @@
 # qai
 
-Evidence-based QA checks from your terminal. The default path fetches a URL, records what came back, and grades it. No API key.
+Find what a PR broke on pages you didn't touch. QAI uses Firecrawl to compare a preview with a trusted deployment, group broken links by destination and flag pages the preview missed. `qai check` still works on a single URL without an API key.
 
 [![npm version](https://img.shields.io/npm/v/qai-cli)](https://www.npmjs.com/package/qai-cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Lint](https://github.com/tyler-james-bridges/qai-cli/actions/workflows/lint.yml/badge.svg)](https://github.com/tyler-james-bridges/qai-cli/actions/workflows/lint.yml)
 
+[Review a preview with Firecrawl](docs/firecrawl-preview.md) · [See the five-page hosted run](https://github.com/tyler-james-bridges/qai-cli/actions/runs/49661921180/job/152962561705) · [Add the GitHub Action](#github-action-for-previews)
+
 ## Try the 100-page demo without a key
 
-`qai crawl` is on the PR branch. Start here with Node 20+ and npm 10+. The demo runs the checkout's CLI, so a global install is unnecessary.
+Start with Node 20+ and npm 10+. The demo runs the CLI from `main`, so a global install is unnecessary.
 
 ```bash
-git clone --branch feat/firecrawl-site-audit --single-branch https://github.com/tyler-james-bridges/qai-cli.git
+git clone --branch main --single-branch https://github.com/tyler-james-bridges/qai-cli.git
 cd qai-cli
 npm ci
 npm run demo:crawl
@@ -25,7 +27,9 @@ The CLI tests 100 guides against a local Firecrawl v2 fixture. Open the reports 
 | `before.html` | One 404 on `/pricing` causes 100 new findings | `1` |
 | `after.html` | Restoring `/pricing` resolves all 100 findings | `0` |
 
-The demo succeeds only when all three results match. The loopback URLs describe the test run. To replay it, run `npm run demo:crawl` again.
+The demo succeeds only when all three results match. It sends one HEAD request to the shared destination per audit. Run `npm run demo:crawl` again to replay it.
+
+![QAI groups 100 new findings under one shared destination, /pricing, with the source pages and HTTP 404 evidence.](docs/crawl-preview.png)
 
 ## Install
 
@@ -33,7 +37,7 @@ The demo succeeds only when all three results match. The loopback URLs describe 
 npm install -g qai-cli
 ```
 
-The global install provides the published release. Until 3.4.0 ships, use `node src/index.js` in place of `qai` for the new commands from the checkout above:
+The global install provides the published release. Use `node src/index.js` in place of `qai` for the crawl commands from the checkout above:
 
 ```bash
 node src/index.js crawl --help
@@ -116,10 +120,10 @@ Performance findings use crawl-time signals, not Lighthouse scores. The CLI skip
 
 ### GitHub Action for previews
 
-Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview deploys. Use a commit SHA until the maintainer creates the `v3` ref.
+Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview deploys. The example pins the first merged crawl implementation. Replace the SHA with a newer reviewed commit when upgrading. Use `tyler-james-bridges/qai-cli@v3` only after a maintainer creates that ref.
 
 ```yaml
-- uses: tyler-james-bridges/qai-cli@v3
+- uses: tyler-james-bridges/qai-cli@f5e625848efd5fa915ef6546a6ab2c7d30bd339e
   with:
     url: ${{ steps.preview.outputs.url }}
     firecrawl-api-key: ${{ secrets.FIRECRAWL_API_KEY }}
@@ -232,7 +236,7 @@ If the chosen or auto-detected provider fails with a billing, auth, or model-not
 
 In CI, set the repository variable `QAI_PROVIDER` to the same name. No workflow edit. The QAI Code Review and qa-test jobs read that variable and pass `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` when those secrets exist. Leave the variable empty to keep auto-detect. qa-test runs Claude Code when the provider is `anthropic` or unset, and `qai scan` for `openai`, `gemini`, `codex`, or `ollama`. If Claude Code fails with a billing, auth, or model error and another provider key is set, qa-test runs `qai scan` so that key is tried. A qa-test run that still produces no report is `skipped: provider unavailable`. Critical and high findings in a real report still fail the check.
 
-[QAI Code Review](.github/workflows/qai-review.yml) installs `qai` from GitHub `main` (`npm install -g github:tyler-james-bridges/qai-cli#main`). The provider comes from the repository variable `QAI_PROVIDER` (currently `openai`), passed as `PROVIDER` and `QAI_PROVIDER`, with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` when those secrets exist. If that provider fails, qai falls back to the next provider that has a key. If every provider fails, the job posts the change-risk fallback above, using `scripts/qai-review-fallback.js` from that main install rather than the pull request checkout. `TYPESAFE_API_KEY` is passed only into that fallback step.
+[QAI Code Review](.github/workflows/qai-review.yml) builds the reviewer from the PR's trusted base commit with `npm ci` before checking out the proposed changes. The reusable workflow builds QAI from `main` outside the caller's checkout. Both use the same trusted install for the reviewer and its change-risk fallback. Set `QAI_PROVIDER` to select the first configured provider. Only the fallback receives `TYPESAFE_API_KEY`.
 
 ### Playwright helper
 
@@ -269,7 +273,7 @@ Existing scan workflows should use the `scan` subdirectory and a provider key.
 
 ## Releasing
 
-Version is already bumped on `main` (`npm version`). To publish:
+The maintainer should select an unused release version and ensure `package.json` and the lockfile match it before tagging. Do not reuse or move existing release tags.
 
 ```bash
 git tag vX.Y.Z

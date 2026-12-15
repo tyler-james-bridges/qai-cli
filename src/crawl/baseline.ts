@@ -1,8 +1,10 @@
 import { CrawlError, httpUrl } from './options';
 import { reportRedactor } from './redact';
+import { readProof, route, type UrlProof } from './url-proof';
 import type { BaselineCoverage, Comparison, CrawlResult, Finding, Page } from './types';
 
 export interface Baseline {
+  urlProof?: UrlProof;
   pageCounts: Map<string, number>;
   findings: Finding[];
 }
@@ -25,6 +27,7 @@ function path(url: URL) {
 }
 
 // Older reports have messages but no reason IDs. Only accept messages the checks emit.
+const responseTime = /^Crawl-time response: \d+(?:\.\d+)? ms \(budget (\d+) ms\)\.$/;
 const messages = {
   'http-status': [/^Page fetch failed\.$/, /^HTTP [1-5]\d\d\.$/, /^\d+ redirects \(maximum 2\)\.$/],
   'missing-content': [
@@ -35,10 +38,7 @@ const messages = {
     /^Missing h1\.$/,
     /^Found \d+ h1 elements\. Use one\.$/,
   ],
-  performance: [
-    /^Crawl-time response: \d+(?:\.\d+)? ms \(budget \d+ ms\)\.$/,
-    /^Crawl-time HTML: \d+ bytes \(over 2 MiB\)\.$/,
-  ],
+  performance: [responseTime, /^Crawl-time HTML: \d+ bytes \(over 2 MiB\)\.$/],
   'seo-basics': [
     /^Robots directive prevents indexing\.$/,
     /^Missing canonical link\.$/,
@@ -73,7 +73,7 @@ function parseFinding(value: unknown, sources: Set<string>): Finding {
   return { check, severity, message, url };
 }
 
-export function parseBaseline(raw: string): Baseline {
+export function parseBaseline(raw: string, compareKey?: Buffer): Baseline {
   let data: unknown;
   try {
     const clean = reportRedactor(process.env.FIRECRAWL_API_KEY?.trim() || '\0');
@@ -108,7 +108,7 @@ export function parseBaseline(raw: string): Baseline {
   const errors = findings.filter((f) => f.severity === 'error').length;
   if (data.errors !== undefined && data.errors !== errors) invalid();
   if (data.warnings !== undefined && data.warnings !== findings.length - errors) invalid();
-  return { pageCounts, findings };
+  return { pageCounts, findings, urlProof: compareKey && readProof(compareKey, data) };
 }
 
 function identity(finding: Finding) {
@@ -125,10 +125,14 @@ function identity(finding: Finding) {
 }
 
 function retested(finding: Finding, page: Page, fullCoverage: boolean) {
+  if (finding.check === 'broken-links' && page.linksAvailable === false) return false;
   if (finding.check === 'performance') {
-    return finding.message.startsWith('Crawl-time HTML:')
-      ? page.htmlBytes !== undefined
-      : page.responseMs !== undefined;
+    if (finding.message.startsWith('Crawl-time HTML:')) return page.htmlBytes !== undefined;
+    // A looser preview budget can hide an old breach without fixing it.
+    const budget = responseTime.exec(finding.message)?.[1];
+    return (
+      budget !== undefined && page.responseMs !== undefined && page.responseMs <= Number(budget)
+    );
   }
   if (finding.message.endsWith(' redirects (maximum 2).')) return page.redirects !== undefined;
   if (finding.message === 'Duplicate title across pages.') return fullCoverage;
@@ -146,6 +150,7 @@ export function compareBaseline(
   current: CrawlResult,
   baseline: Baseline,
   requireCoverage = false,
+  matchedRoutes?: ReadonlySet<string>,
 ): Comparison {
   // Hidden query values can collapse multiple different pages onto one identity.
   const pages = new Map<string, { count: number; page: Page }>();
@@ -156,15 +161,26 @@ export function compareBaseline(
   }
   // An HTTP error is an observation, but cannot prove an old content issue was fixed.
   const coverage: BaselineCoverage = { checked: 0, total: 0, required: requireCoverage, gaps: [] };
+  const comparable = new Set<string>();
   const verified = new Map<string, Page>();
   for (const [path, count] of baseline.pageCounts) {
     coverage.total += count;
     const match = pages.get(path);
-    if (!match) coverage.gaps.push({ path, count, reason: 'not crawled' });
-    else if (count !== 1 || match.count !== 1)
+    if (!match) {
+      coverage.gaps.push({ path, count, reason: 'not crawled' });
+      continue;
+    }
+    // One masked URL per deployment is still not proof of the same identity.
+    if (
+      count !== 1 ||
+      match.count !== 1 ||
+      (path.includes('[REDACTED]') && !matchedRoutes?.has(path))
+    ) {
       coverage.gaps.push({ path, count, reason: 'ambiguous' });
-    else if (match.page.status === null)
-      coverage.gaps.push({ path, count, reason: 'fetch failed' });
+      continue;
+    }
+    comparable.add(path);
+    if (match.page.status === null) coverage.gaps.push({ path, count, reason: 'fetch failed' });
     else {
       coverage.checked++;
       if (match.page.status >= 200 && match.page.status < 300) verified.set(path, match.page);
@@ -175,9 +191,24 @@ export function compareBaseline(
   const prior = new Map<string, { warn: Finding[]; error: Finding[] }>();
   for (const finding of baseline.findings) {
     const source = path(new URL(finding.url));
-    if (pages.get(source)?.count !== 1 || baseline.pageCounts.get(source) !== 1) {
+    if (!comparable.has(source)) {
       unverified++;
       continue;
+    }
+    if (finding.check === 'broken-links' && finding.target.includes('[REDACTED]')) {
+      const dest = route(finding.target, finding.url);
+      if (!matchedRoutes?.has(dest)) {
+        // A complete list can establish removal. An omitted list cannot.
+        const page = verified.get(source);
+        if (
+          !matchedRoutes ||
+          !page?.linksAvailable ||
+          page.links.some((link) => route(link, page.url) === dest || link === finding.target)
+        ) {
+          unverified++;
+          continue;
+        }
+      }
     }
     const key = identity(finding);
     const matches = prior.get(key) ?? { warn: [], error: [] };

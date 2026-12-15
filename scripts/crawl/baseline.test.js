@@ -108,7 +108,42 @@ test('missing measurements, skipped external links and fewer duplicate pages are
   });
 });
 
-test('consume redacted duplicates only once and ignore earlier comparison data', () => {
+test('a 404 switching between two masked links on the same page is not proven existing', () => {
+  function run(origin, dead) {
+    const links = ['first', 'second'].map((key) => `${origin}/checkout?token=${key}`);
+    const statuses = new Map(links.map((url, i) => [url, i === dead ? 404 : 200]));
+    const result = audit([page(origin + '/bag', { links })], { statuses, budgetMs: 100 }, 20);
+    return JSON.parse(json(result, reportRedactor('fixture-key')));
+  }
+  const before = run(old, 0);
+  const after = run(next, 1);
+  assert.deepEqual(compare(before, after), {
+    added: after.findings, unchanged: 0, resolved: [], unverified: 1,
+  });
+  assert.doesNotMatch(json(after), /first|second/);
+});
+
+test('a single masked source cannot prove page coverage or a repair', () => {
+  const before = report([page(old + '/?token=a', { title: '' })]);
+  const after = report([page(next + '/?token=b')]);
+  const delta = compareBaseline(after, parseBaseline(json(before)), true);
+  assert.equal(delta.coverage.checked, 0);
+  assert.equal(delta.coverage.gaps[0].reason, 'ambiguous');
+  assert.equal(delta.unverified, 1);
+  assert.deepEqual(delta.resolved, []);
+});
+
+test('relaxing the time budget does not prove that a slow response recovered', () => {
+  const before = report([page(old, { responseMs: 240 })]);
+  const slower = audit([page(next, { responseMs: 280 })], { budgetMs: 500 }, 10);
+  assert.deepEqual(compare(before, slower), {
+    added: [], unchanged: 0, resolved: [], unverified: 1,
+  });
+  const faster = audit([page(next, { responseMs: 100 })], { budgetMs: 500 }, 10);
+  assert.deepEqual(compare(before, faster).resolved, before.findings);
+});
+
+test('redacted duplicates cannot cancel current failures or inject earlier comparisons', () => {
   const run = (origin, tokens) => report([page(origin + '/?key=fixture-key', {
     links: tokens.map((token) => origin + '/go?token=' + token),
   })]);
@@ -117,10 +152,12 @@ test('consume redacted duplicates only once and ignore earlier comparison data',
   const after = run(next, ['secret2', 'secret3']);
   const delta = compare(before, after);
   assert.deepEqual(delta, {
-    added: [after.findings[1]], unchanged: 1, resolved: [], unverified: 0,
+    added: after.findings, unchanged: 0, resolved: [], unverified: 1,
   });
   assert.doesNotMatch(json(delta), /secret|fixture-key|injected/);
-  assert.equal(compare(after, before).resolved.length, 1);
+  assert.deepEqual(compare(after, before), {
+    added: before.findings, unchanged: 0, resolved: [], unverified: 2,
+  });
 });
 
 test('two distinct pages with identical redacted URLs cannot suppress a regression', () => {
@@ -152,12 +189,15 @@ test('one successful page cannot verify two sources with the same redacted URL',
   });
 });
 
-test('redact sensitive fields before carrying prior findings into the published report', () => {
-  const source = page(old + '/?token=private', { links: [old + '/go?sig=private'] });
+test('redact untrusted baseline links before comparing, without claiming a repair', () => {
+  const source = page(old + '/bag', { links: [old + '/go?sig=private'] });
   const before = audit([source], { statuses: new Map([[source.links[0], 404]]) }, 10);
-  const after = report([page(next + '/?token=changed')]);
-  const delta = compare(before, after);
-  assert.equal(delta.resolved.length, 1);
+  const baseline = parseBaseline(json(before));
+  assert.doesNotMatch(json(baseline.findings), /private/);
+  assert.match(baseline.findings[0].target, /\[REDACTED\]/);
+  const delta = compareBaseline(report([page(next + '/bag')]), baseline);
+  assert.deepEqual(delta.resolved, []);
+  assert.equal(delta.unverified, 1);
   assert.doesNotMatch(json(delta), /private/);
 });
 

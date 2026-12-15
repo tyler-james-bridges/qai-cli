@@ -11,6 +11,7 @@ export interface Page {
   description: string;
   markdownLength: number;
   links: string[];
+  linksAvailable: boolean;
   h1Count: number;
   hasLang: boolean;
   hasCanonical: boolean;

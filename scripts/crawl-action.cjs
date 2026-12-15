@@ -50,9 +50,16 @@ function groupsFor(findings) {
       : message;
     const key = JSON.stringify([severity, check, target, reason]);
     if (!groups.has(key)) {
-      groups.set(key, { severity, check, target, reason, sources: new Set() });
+      groups.set(key, { severity, check, target, reason, sources: new Set(), count: 0, ambiguous: false });
     }
-    groups.get(key).sources.add(url);
+    const group = groups.get(key);
+    group.count++;
+    // Redaction can merge distinct source pages or distinct link destinations.
+    if ((group.count > 1 && target?.includes('[REDACTED]')) ||
+        (group.sources.has(url) && url.includes('[REDACTED]'))) {
+      group.ambiguous = true;
+    }
+    group.sources.add(url);
   }
   return [...groups.values()].sort((a, b) =>
     a.severity === b.severity ? b.sources.size - a.sources.size : a.severity === 'error' ? -1 : 1,
@@ -66,6 +73,7 @@ function evidence(group, origin) {
 
 function nextStep(group) {
   if (group.target) {
+    if (group.ambiguous) return 'Check each affected page and destination, then rerun QAI.';
     return group.sources.size > 1
       ? 'Update the shared link or restore the route, then rerun QAI on the affected pages.'
       : 'Correct the link on the affected page or restore the destination, then rerun QAI.';
@@ -131,7 +139,9 @@ function renderComment(report, { status, failOn = 'error', headSha, commitUrl, a
       for (const group of groups.slice(0, 4)) {
         const { severity, sources } = group;
         const paths = [...sources].slice(0, 3).map((url) => location(url, origin, 64));
-        const count = sources.size > 3 ? `**${sources.size}** including ` : '';
+        const count = group.ambiguous
+          ? `**${group.count} findings** · Redacted URLs may differ · `
+          : sources.size > 3 ? `**${sources.size}** including ` : '';
         const level = severity === 'error' ? 'Error' : 'Warning';
         lines.push(`| ${level} | ${evidence(group, origin)} | ${count}${paths.join(', ')} |`);
       }

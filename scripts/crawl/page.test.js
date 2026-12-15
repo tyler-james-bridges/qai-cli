@@ -6,6 +6,30 @@ const [recorded] = require('./fixtures/example-batch.json').data;
 const url = 'https://preview.test/';
 const icon = '<svg><title>Cart</title></svg>';
 
+test('resolve relative links against the first document base, relative to the final URL', () => {
+  const rawHtml = `<template><base href="/ignored/"></template>
+    <base target="_blank"><base href="../sale/"><base href="/wrong/">`;
+  const page = toPage(url, {
+    rawHtml,
+    metadata: { url: url + 'store/account/settings' },
+    links: ['checkout', 'checkout#again', '/terms', 'https://other.test/faq'],
+  });
+  assert.equal(page.finalUrl, url + 'store/account/settings');
+  assert.deepEqual(page.links, [
+    url + 'store/sale/checkout',
+    url + 'terms',
+    'https://other.test/faq',
+  ]);
+});
+
+test('a cross-origin document base must keep relative URLs external', () => {
+  const page = toPage(url, {
+    html: '<base href="https://outside.test/docs/">',
+    links: ['guide', '/support'],
+  });
+  assert.deepEqual(page.links, ['https://outside.test/docs/guide', 'https://outside.test/support']);
+});
+
 test('raw document title excludes SVG labels and wins over cleaned HTML and metadata', () => {
   const page = toPage(url, {
     rawHtml: `<html><head><title>Shop &amp; Pay</title></head><body>${icon}</body></html>`,

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { Firecrawl, SdkError } from '@mendable/firecrawl-js';
 import { CrawlError, httpUrl, Options } from './options';
 import { toPage } from './page';
+import type { Page } from './types';
 
 function invalidResponse(field: string): never {
   throw new CrawlError(`Invalid Firecrawl ${field}. Check Firecrawl service status and retry.`);
@@ -82,7 +84,7 @@ export async function fetchPages(options: Options, apiKey: string) {
     }
     // A batch may be out of order or omit failed targets. Preserve discovery order and gaps.
     if (!Array.isArray(job.data)) invalidResponse('batch data');
-    const byUrl = new Map<string, (typeof job.data)[number]>();
+    const byUrl = new Map<string, Page>();
     for (const doc of job.data) {
       const meta = doc?.metadata;
       const source = httpUrl(meta?.sourceURL ?? meta?.url, seed);
@@ -95,8 +97,13 @@ export async function fetchPages(options: Options, apiKey: string) {
       ) {
         invalidResponse('document status');
       }
-      byUrl.set(source.href, doc);
+      const page = toPage(source.href, doc);
+      const prior = byUrl.get(source.href);
+      if (prior && !isDeepStrictEqual(prior, page)) {
+        throw new CrawlError('Firecrawl returned conflicting results for a URL. Retry the audit.');
+      }
+      byUrl.set(source.href, page);
     }
-    return urls.map((url) => toPage(url, byUrl.get(url)));
+    return urls.map((url) => byUrl.get(url) ?? toPage(url));
   }
 }

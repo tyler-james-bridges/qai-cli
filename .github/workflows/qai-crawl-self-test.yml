@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      docs_audit:
+        type: boolean
+        description: Audit up to five public Firecrawl documentation pages instead of the single-page smoke
+        default: false
       demonstrate_failure:
         type: boolean
         description: Leave the broken fixture red instead of asserting its expected failure
@@ -66,19 +70,51 @@ jobs:
   live:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
       - run: npm ci
       - name: Smoke test one public page
+        if: ${{ !inputs.docs_audit }}
         env:
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
         run: |
           if [[ -z "$FIRECRAWL_API_KEY" ]]; then exit 0; fi
           node -r ./scripts/crawl/record.js src/index.js crawl https://example.com --limit 1 --fail-on never
           node -e 'if (require("./qai-crawl.json").pages[0]?.status !== 200) process.exit(1)'
+      - name: Audit public docs using hosted Map and Batch Scrape
+        if: inputs.docs_audit
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          FIRECRAWL_API_URL: https://api.firecrawl.dev
+        run: |
+          node src/index.js crawl https://docs.firecrawl.dev/ \
+            --include '/features/{map,scrape,crawl,batch-scrape,search}' \
+            --limit 5 --fail-on never --html qai-crawl.html
+      - name: Verify multi-page evidence independently of audit findings
+        if: inputs.docs_audit
+        run: |
+          node <<'NODE'
+          const { pages } = require('./qai-crawl.json');
+          const paths = new Set();
+          for (const page of pages) {
+            const url = new URL(page.url);
+            if (url.origin !== 'https://docs.firecrawl.dev' ||
+                !/^\/features\/(map|scrape|crawl|batch-scrape|search)$/.test(url.pathname)) {
+              throw new Error('Unexpected audit scope');
+            }
+            console.log(`${url.pathname} · HTTP ${page.status} · ${page.markdownLength} characters`);
+            if (page.status >= 200 && page.status < 300 && page.markdownLength > 0) {
+              paths.add(url.pathname);
+            }
+          }
+          if (pages.length > 5 || paths.size < 2) throw new Error('Insufficient multi-page evidence');
+          NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,5 +122,6 @@ jobs:
           path: |
             qai-crawl-report.md
             qai-crawl.json
+            qai-crawl.html
             example-*.json
           if-no-files-found: ignore

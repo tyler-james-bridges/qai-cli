@@ -22,6 +22,9 @@ inputs:
     description: Include matching URL paths (glob)
   exclude:
     description: Skip matching URL paths (glob)
+  baseline:
+    description: Workspace-relative path to a previous qai-crawl.json. Only new findings can fail the check.
+    required: false
   comment:
     description: Update a single report comment on pull requests
     default: 'false'
@@ -59,45 +62,56 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
         INCLUDE: ${{ inputs.include }}
         EXCLUDE: ${{ inputs.exclude }}
+        BASELINE: ${{ inputs.baseline }}
       run: |
+        baseline=()
+        if [[ -n "$BASELINE" ]]; then
+          file=$(node "$GITHUB_ACTION_PATH/scripts/crawl-action.cjs")
+          baseline=(--baseline "$file")
+        fi
         dir=$(mktemp -d "$RUNNER_TEMP/qai-crawl.XXXXXXXX")
         cd "$dir"
         status=0
         node "$GITHUB_ACTION_PATH/src/index.js" crawl --limit="$LIMIT" --fail-on="$FAIL_ON" \
-          --include="$INCLUDE" --exclude="$EXCLUDE" -- "$URL" || status=$?
+          --include="$INCLUDE" --exclude="$EXCLUDE" --html qai-crawl.html \
+          "${baseline[@]}" -- "$URL" || status=$?
         if (( status > 1 )); then exit "$status"; fi
         {
           echo "status=$status"
           echo "report-path=$dir/qai-crawl-report.md"
           echo "json=$dir/qai-crawl.json"
+          echo "html=$dir/qai-crawl.html"
           echo "artifact=$(basename "$dir")"
           node -e 'const r = require("./qai-crawl.json"); console.log(`errors=${r.errors}\nwarnings=${r.warnings}`)'
         } >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v4
+      id: reports
       with:
         name: ${{ steps.audit.outputs.artifact }}
         path: |
           ${{ steps.audit.outputs.report-path }}
           ${{ steps.audit.outputs.json }}
+          ${{ steps.audit.outputs.html }}
         if-no-files-found: error
     - name: Update pull request report
-      if: github.event_name == 'pull_request' && inputs.comment == 'true'
+      if: "!cancelled() && github.event_name == 'pull_request' && inputs.comment == 'true'"
       uses: actions/github-script@v7
       env:
-        REPORT: ${{ steps.audit.outputs.report-path }}
+        QAI_ACTION_PATH: ${{ github.action_path }}
+        REPORT_JSON: ${{ steps.audit.outputs.json }}
+        AUDIT_STATUS: ${{ steps.audit.outputs.status }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        ARTIFACT_URL: ${{ steps.reports.outputs.artifact-url }}
       with:
         github-token: ${{ github.token }}
         script: |
-          const marker = '<!-- qai-crawl-report -->';
-          const report = require('node:fs').readFileSync(process.env.REPORT, 'utf8');
-          const body = marker + '\n' + (report.length <= 64000 ? report :
-            report.slice(0, 64000) + '\n\nSee the artifact for the full report.');
-          const issue = { ...context.repo, issue_number: context.issue.number };
-          const api = github.rest.issues;
-          const comments = await github.paginate(api.listComments, { ...issue, per_page: 100 });
-          const prior = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker));
-          if (prior) await api.updateComment({ ...context.repo, comment_id: prior.id, body });
-          else await api.createComment({ ...issue, body });
+          const { publishComment } = require(process.env.QAI_ACTION_PATH + '/scripts/crawl-action.cjs');
+          try {
+            await publishComment(github, context, process.env);
+          } catch (error) {
+            if (error.status !== 403) throw error;
+            core.warning('GitHub denied the QAI comment update. Check pull-requests: write and token restrictions.');
+          }
     - name: Apply audit threshold
       shell: bash
       env:

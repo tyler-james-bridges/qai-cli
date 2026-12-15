@@ -43,6 +43,7 @@ jobs:
           WARNINGS: ${{ steps.crawl.outputs.warnings }}
         run: |
           test -s "$REPORT"
+          test -s "$(dirname "$REPORT")/qai-crawl.html"
           if [[ "$PAGE" == 'broken' ]]; then
             test "$OUTCOME:$ERRORS:$WARNINGS" = 'failure:3:4'
             grep -F 'missing: HTTP 404' "$REPORT"

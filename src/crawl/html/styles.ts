@@ -31,6 +31,7 @@ header { min-height: 76px; border-bottom: 1px solid var(--rule) }
 .meta { font: 12px/1.6 var(--mono); color: var(--muted); gap: 22px }
 .meta span { color: var(--ink) }
 .verdict { margin: 44px 0 12px; gap: 8px; color: var(--tone); font-size: 14px }
+.verdict strong { flex-shrink: 0 }
 .signal { display: inline-grid; place-items: center; width: 19px; height: 19px;
   color: white; border-radius: 50%; background: var(--tone); flex: none }
 .signal .icon { width: 15px; stroke-width: 2.4 }

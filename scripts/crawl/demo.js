@@ -48,10 +48,13 @@ async function demo(cli = require.resolve('../../src/index.js')) {
   const urls = paths.map((path) => origin + path);
   console.log('Local Firecrawl v2 fixture | 100 guides share one pricing link');
   try {
-    for (const status of [404, 200]) {
+    for (const [label, status, baseline] of [
+      ['main', 200],
+      ['before', 404, 'main.json'],
+      ['after', 200, 'before.json'],
+    ]) {
       destination = status;
       heads = 0;
-      const label = destination === 404 ? 'before' : 'after';
       const args = [
         'crawl',
         urls[0],
@@ -62,9 +65,8 @@ async function demo(cli = require.resolve('../../src/index.js')) {
         '--html',
         `${label}.html`,
       ];
-      if (status === 200) args.push('--baseline', 'before.json');
-      console.log(`\n/pricing returns HTTP ${destination}`);
-      console.log(`$ qai ${args.join(' ')}`);
+      if (baseline) args.push('--baseline', baseline, '--require-coverage');
+      console.log(`\n${label}.html · /pricing returns HTTP ${destination}`);
       let code = 0;
       const result = await promisify(execFile)(process.execPath, [cli, ...args], {
         cwd,
@@ -100,11 +102,14 @@ async function demo(cli = require.resolve('../../src/index.js')) {
       const expected = destination === 404 ? [{ target, affectedPages: urls.length }] : [];
       assert.deepEqual(audit.sharedBrokenLinks, expected);
       const report = await readFile(join(cwd, `${label}.md`), 'utf8');
+      if (baseline) {
+        assert.equal(audit.comparison.coverage.checked, urls.length);
+        assert.equal(audit.comparison.added.length, affected.size);
+        assert.equal(audit.comparison.resolved.length, urls.length - affected.size);
+      }
       if (expected.length) {
         assert.ok(report.includes(`| \`${target}\` | ${urls.length} |`));
       } else {
-        assert.equal(audit.comparison.resolved.length, urls.length);
-        assert.equal(audit.comparison.added.length, 0);
         assert.ok(report.includes('No findings.'));
       }
       assert.ok(
@@ -120,7 +125,11 @@ async function demo(cli = require.resolve('../../src/index.js')) {
 }
 
 if (require.main === module) {
-  demo().then((dir) => console.log(`\nVerified both runs. Reports: ${dir}`));
+  demo().then((dir) => {
+    console.log('\nVerified baseline, regression and repair. Compare before.html with after.html.');
+    console.log('These are local snapshots. The fixture has stopped. Replay with npm run demo:crawl.');
+    console.log(`Reports: ${dir}`);
+  });
 }
 
 module.exports = { demo };

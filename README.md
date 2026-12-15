@@ -6,17 +6,37 @@ Evidence-based QA checks from your terminal. The default path fetches a URL, rec
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Lint](https://github.com/tyler-james-bridges/qai-cli/actions/workflows/lint.yml/badge.svg)](https://github.com/tyler-james-bridges/qai-cli/actions/workflows/lint.yml)
 
+## Try the 100-page demo without a key
+
+`qai crawl` is on the PR branch. Start here with Node 20+ and npm 10+. The demo runs the checkout's CLI, so a global install is unnecessary.
+
+```bash
+git clone --branch feat/firecrawl-site-audit --single-branch https://github.com/tyler-james-bridges/qai-cli.git
+cd qai-cli
+npm ci
+npm run demo:crawl
+```
+
+The CLI tests 100 guides against a local Firecrawl v2 fixture. Open the reports in the printed directory:
+
+| Snapshot | What to check | CLI exit |
+| --- | --- | --- |
+| `main.html` | All 100 guides link to a working `/pricing` route | `0` |
+| `before.html` | One 404 on `/pricing` causes 100 new findings | `1` |
+| `after.html` | Restoring `/pricing` resolves all 100 findings | `0` |
+
+The demo succeeds only when all three results match. The loopback URLs describe the test run. To replay it, run `npm run demo:crawl` again.
+
 ## Install
 
 ```bash
 npm install -g qai-cli
 ```
 
-Until 3.4.0 is published, run the new commands from a checkout with Node 20+:
+The global install provides the published release. Until 3.4.0 ships, use `node src/index.js` in place of `qai` for the new commands from the checkout above:
 
 ```bash
-npm ci
-node src/index.js check https://canary.0x402.sh/api/health
+node src/index.js crawl --help
 ```
 
 ## What did this preview break?
@@ -25,10 +45,10 @@ Compare a pull request with the last good deploy. The check fails for new findin
 
 ```bash
 # Save evidence from the trusted deploy. Set FIRECRAWL_API_KEY first.
-qai crawl "$PRODUCTION_URL" --json main.json --report main.md --fail-on never
+node src/index.js crawl "$PRODUCTION_URL" --json main.json --report main.md --fail-on never
 
 # Review only regressions on the preview.
-qai crawl "$PREVIEW_URL" --baseline main.json --require-coverage --html review.html
+node src/index.js crawl "$PREVIEW_URL" --baseline main.json --require-coverage --html review.html
 ```
 
 Open `review.html` locally. A link shared across pages can cause many errors. Start with the destination and use its source pages to reproduce the problem. If the preview skips a page, QAI names it. `--require-coverage` blocks the check until every baseline page has an HTTP result.
@@ -56,17 +76,6 @@ qai check https://example.com/api/health --out report.txt
 ```
 
 ## Audit a site or PR preview
-
-### Try the 100-page demo without a key
-
-From a checkout with Node 20+ and npm 10+, run:
-
-```bash
-npm ci
-npm run demo:crawl
-```
-
-One broken pricing link affects 100 guides. The demo runs the real CLI against a local Firecrawl v2 fixture, counts HEAD requests and prints the report directory. Open `before.html` and `after.html` there. The demo verifies that one fix clears all 100 findings. The first audit exits `1` and the second exits `0`. It needs no API credits.
 
 ### Run a live audit
 

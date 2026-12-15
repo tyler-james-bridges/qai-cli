@@ -62,11 +62,15 @@ permissions:
 
 env:
   NODE_VERSION: '20'
-  PLAYWRIGHT_VERSION: '1.48.0'
+
+concurrency:
+  group: qai-smoke-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   qa-test:
-    runs-on: ubuntu-latest
+    # The locked Playwright version has no Chromium dependencies for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
 
     steps:
@@ -95,6 +99,10 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Provider keys and the PR write token must only reach trusted code.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
 
       - name: Determine Test URL
         id: get-url
@@ -108,11 +116,13 @@ jobs:
           smoke_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${repo}/smoke/"
 
           if [ -n "$INPUT_URL" ]; then
+            echo "target=configured" >> "$GITHUB_OUTPUT"
             echo "test_url=$INPUT_URL" >> $GITHUB_OUTPUT
             echo "✓ Using provided URL: $INPUT_URL"
             exit 0
           fi
           if [ -n "$QA_TEST_URL" ]; then
+            echo "target=configured" >> "$GITHUB_OUTPUT"
             echo "test_url=$QA_TEST_URL" >> $GITHUB_OUTPUT
             echo "✓ Using QA_TEST_URL: $QA_TEST_URL"
             exit 0
@@ -120,6 +130,7 @@ jobs:
 
           smoke_code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$smoke_url" || true)
           if [ "$smoke_code" = "200" ]; then
+            echo "target=pages" >> "$GITHUB_OUTPUT"
             echo "test_url=$smoke_url" >> $GITHUB_OUTPUT
             echo "✓ Using smoke page: $smoke_url"
             exit 0
@@ -141,12 +152,14 @@ jobs:
               cat /tmp/qai-smoke-server.log >&2 || true
               exit 1
             fi
+            echo "target=local" >> "$GITHUB_OUTPUT"
             echo "test_url=http://127.0.0.1:4173/" >> $GITHUB_OUTPUT
             echo "✓ Using checkout smoke page: http://127.0.0.1:4173/"
             exit 0
           fi
 
           if [ -n "$PREVIEW_URL" ]; then
+            echo "target=configured" >> "$GITHUB_OUTPUT"
             echo "test_url=$PREVIEW_URL" >> $GITHUB_OUTPUT
             echo "✓ Using PREVIEW_URL: $PREVIEW_URL"
             exit 0
@@ -170,9 +183,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Dependencies
         run: npm ci
@@ -189,9 +200,10 @@ jobs:
 
       - name: Check URL is reachable
         id: url-check
+        env:
+          TEST_URL: ${{ steps.get-url.outputs.test_url }}
         run: |
           echo "Checking if URL is reachable..."
-          TEST_URL="${{ steps.get-url.outputs.test_url }}"
 
           # Try to reach the URL
           HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$TEST_URL" || echo "000")
@@ -293,6 +305,7 @@ jobs:
         run: node scripts/classify-qa-run.js qa-run.log "${{ steps.qa-run.outputs.exit_code }}"
 
       - name: Upload Screenshots
+        id: screenshots
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -302,6 +315,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload QA Report
+        id: report
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -315,9 +329,6 @@ jobs:
         run: |
           echo "## qai Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**URL Tested:** ${{ steps.get-url.outputs.test_url }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Focus Area:** ${{ inputs.focus || 'all' }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ steps.qa-classify.outputs.outcome }}" = "skipped" ]; then
             echo "⚠️ skipped: provider unavailable" >> $GITHUB_STEP_SUMMARY
@@ -325,76 +336,10 @@ jobs:
             echo "Provider/auth/billing failure is not a QA result." >> $GITHUB_STEP_SUMMARY
           elif [ -f "qa-report.md" ]; then
             echo "### Report" >> $GITHUB_STEP_SUMMARY
-            cat qa-report.md >> $GITHUB_STEP_SUMMARY
+            echo "Download the QA report from the run artifacts." >> $GITHUB_STEP_SUMMARY
           else
             echo "⚠️ No QA report generated. Check the logs for details." >> $GITHUB_STEP_SUMMARY
           fi
-
-      - name: Comment on PR
-        if: github.event_name == 'pull_request' && always()
-        uses: actions/github-script@v7
-        env:
-          QA_OUTCOME: ${{ steps.qa-classify.outputs.outcome }}
-          TEST_URL: ${{ steps.get-url.outputs.test_url }}
-          TEST_FOCUS: ${{ inputs.focus || 'all' }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        with:
-          script: |
-            const fs = require('fs');
-            const outcome = process.env.QA_OUTCOME || '';
-            const testUrl = process.env.TEST_URL || '';
-            const focus = process.env.TEST_FOCUS || 'all';
-            const runUrl = process.env.RUN_URL || '';
-
-            let body;
-            if (outcome === 'skipped') {
-              body = '## 🤖 qai Report — skipped: provider unavailable\n\n';
-              body += `**URL Tested:** ${testUrl}\n`;
-              body += `**Focus Area:** ${focus}\n\n`;
-              body += 'Provider/auth/billing failure is not a QA result.\n';
-            } else {
-              body = '## 🤖 qai Report\n\n';
-              body += `**URL Tested:** ${testUrl}\n`;
-              body += `**Focus Area:** ${focus}\n\n`;
-              if (fs.existsSync('qa-report.md')) {
-                body += fs.readFileSync('qa-report.md', 'utf8');
-              } else {
-                body += `⚠️ No QA report generated. Check the [workflow logs](${runUrl}) for details.\n`;
-              }
-            }
-
-            body += `\n\n### 📎 Artifacts\n`;
-            body += `- [Screenshots](${runUrl})\n`;
-            body += `- [Full Report](${runUrl})\n`;
-            body += '\n---\n*Automated QA testing by [qai](https://github.com/tyler-james-bridges/qai-cli)*';
-
-            // Find existing comment to update (avoid spam)
-            const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-            });
-
-            const botComment = comments.find(comment =>
-              comment.user.type === 'Bot' &&
-              comment.body.includes('qai Report')
-            );
-
-            if (botComment) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: botComment.id,
-                body: body
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body: body
-              });
-            }
 
       - name: Skip when provider unavailable
         if: steps.qa-classify.outputs.outcome == 'skipped'
@@ -403,6 +348,7 @@ jobs:
           echo "Provider/auth/billing failure is not a QA result."
 
       - name: Check for critical bugs
+        id: severity
         if: ${{ github.event_name == 'pull_request' || inputs.fail_on_bugs }}
         run: |
           if [ ! -f "qa-report.md" ]; then
@@ -412,3 +358,93 @@ jobs:
 
           echo "Checking for critical/high severity bugs..."
           bash scripts/count-qa-severity.sh qa-report.md
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request' && always() && !cancelled()
+        uses: actions/github-script@v7
+        continue-on-error: true
+        env:
+          QA_OUTCOME: ${{ steps.qa-classify.outputs.outcome }}
+          GATE: ${{ steps.severity.outcome }}
+          TARGET: ${{ steps.get-url.outputs.target }}
+          REPORT_URL: ${{ steps.report.outputs.artifact-url }}
+          SCREENSHOTS_URL: ${{ steps.screenshots.outputs.artifact-url }}
+        with:
+          script: |
+            const repo = context.repo;
+            const pr = context.payload.pull_request;
+            const root = `${process.env.GITHUB_SERVER_URL}/${repo.owner}/${repo.repo}`;
+            const run = `${root}/actions/runs/${context.runId}`;
+            const sha = pr.head.sha;
+            const text = (value, limit = 180) => {
+              if (typeof value !== 'string') return '';
+              const line = value.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+              return (line.length > limit ? line.slice(0, limit) + '…' : line)
+                .replace(/[&<>@#*_\[\]`~\\|:!]/g, c => `&#${c.charCodeAt(0)};`);
+            };
+            const levels = ['critical', 'high', 'medium', 'low'];
+            const fs = require('node:fs');
+            const marker = '<!-- qai:smoke -->';
+            const legacy = /^## 🤖 qai Report(?: — skipped: provider unavailable)?\r?\n/;
+            const { QA_OUTCOME, GATE, REPORT_URL, SCREENSHOTS_URL, TARGET } = process.env;
+            const report = QA_OUTCOME === 'report' && fs.existsSync('qa-report.md')
+              ? fs.readFileSync('qa-report.md', 'utf8') : '';
+            const links = [`[Run ${sha.slice(0, 7)}](${run})`];
+            if (REPORT_URL) links.push(`[Report](${REPORT_URL})`);
+            if (SCREENSHOTS_URL) links.push(`[Screenshots](${SCREENSHOTS_URL})`);
+            const lines = ['### QAI smoke test', ''];
+            const findings = [];
+            let title = '';
+            let finding;
+            const severity = /^(?:\*\*Severity:\*\*\s*|-\s+\*\*Severity\*\*:\s*)(critical|high|medium|low)$/i;
+            for (const raw of report.split('\n')) {
+              const line = raw.trim();
+              const match = severity.exec(line);
+              if (/^#+\s/.test(line)) {
+                title = line.replace(/^#+\s*(?:[🔴🟠🟡🟢⚪]\s*)?/u, '');
+                finding = null;
+              } else if (match) {
+                finding = { title, level: match[1].toLowerCase() };
+                findings.push(finding);
+                title = '';
+              } else if (finding && line) {
+                if (line.startsWith('**Viewport:**')) finding.viewport = line.slice(13).trim();
+                else if (line.startsWith('**Recommendation:**')) finding.fix = line.slice(19).trim();
+                else if (!/^(?:-\s+)?\*\*/.test(line) && line !== '---') finding.detail ||= line;
+              }
+            }
+            findings.sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
+            if (QA_OUTCOME === 'skipped') {
+              lines.push('**Skipped.** The provider was unavailable. Rerun when access is restored.');
+            } else if (GATE === 'failure' && findings.some(f => ['critical', 'high'].includes(f.level))) {
+              lines.push('**Failed.** Fix critical and high findings before merging.');
+            } else if (GATE !== 'success' || !report || /Failed to parse LLM response/i.test(report)
+                || (!findings.length && !/^\s*No (bugs|issues) found\.?\s*$/im.test(report))) {
+              lines.push('**Incomplete.** No usable result. Check the run and retry.');
+            } else {
+              lines.push(findings.length ? '**Passed.** No critical or high findings.' : '**Passed.** No issues reported.');
+            }
+            for (const item of findings.slice(0, 3)) {
+              const where = text(item.viewport, 40);
+              lines.push('', `- **${item.level}** · ${text(item.title, 100) || 'See report'}${where ? ' · ' + where : ''}`);
+              if (item.detail) lines.push(`  ${text(item.detail)}`);
+              if (item.fix) lines.push(`  **Fix** ${text(item.fix)}`);
+            }
+            if (findings.length > 3) lines.push('', `${findings.length - 3} more in the report.`);
+            if (TARGET === 'pages') links.unshift(`[Smoke page](https://${repo.owner}.github.io/${repo.repo}/smoke/)`);
+            if (TARGET === 'local') links.unshift('Local smoke page');
+            if (TARGET === 'configured') links.unshift('Configured URL');
+            const body = [marker, ...lines, '', links.join(' · ')].join('\n');
+            const issues = github.rest.issues;
+            const issue = { ...repo, issue_number: pr.number };
+            const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: pr.number });
+            if (current.head.sha !== sha) return;
+            const comments = await github.paginate(issues.listComments, { ...issue, per_page: 100 });
+            const own = comments.filter(c => c.user?.login === 'github-actions[bot]' && c.user.type === 'Bot');
+            const prior = own.find(c => c.body?.startsWith(marker + '\n'))
+              || own.reverse().find(c => legacy.test(c.body));
+            if (prior) {
+              await issues.updateComment({ ...repo, comment_id: prior.id, body });
+            } else {
+              await issues.createComment({ ...issue, body });
+            }

@@ -1,6 +1,6 @@
 {
   "name": "qai-cli",
-  "version": "3.4.1",
+  "version": "3.4.0",
   "description": "Evidence-based QA checks for live URLs and agent completion claims. Optional AI for scan, review, and generate.",
   "main": "src/analyze.js",
   "types": "src/types.d.ts",
@@ -47,8 +47,12 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "lint": "eslint scripts/ src/",
+    "build": "tsc",
+    "demo:crawl": "npm run build && node scripts/crawl/demo.js",
+    "prepare": "npm run build",
+    "lint": "eslint scripts/ src/ && tsc --noEmit && prettier --check 'src/crawl/**/*.ts'",
     "lint:fix": "eslint scripts/ src/ --fix",
+    "pretest": "npm run build",
     "test": "node scripts/run-tests.js",
     "test:watch": "node scripts/run-tests.js --watch",
     "install:browsers": "playwright install chromium",
@@ -58,8 +62,12 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.74.0",
     "@google/generative-ai": "^0.24.1",
+    "@mendable/firecrawl-js": "^4.60.0",
     "@typesafe-ai/sdk": "^0.6.0",
+    "htmlparser2": "^10.1.0",
+    "ipaddr.js": "^2.5.0",
     "openai": "^6.21.0",
+    "picomatch": "^4.0.7",
     "pixelmatch": "^7.1.0",
     "playwright": "^1.58.2",
     "pngjs": "^7.0.0"
@@ -76,9 +84,12 @@
     }
   },
   "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/picomatch": "^4.0.3",
     "eslint": "^8.56.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.1.3",
-    "prettier": "^3.2.5"
+    "prettier": "^3.2.5",
+    "typescript": "5.9"
   }
 }

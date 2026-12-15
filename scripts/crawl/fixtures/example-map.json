@@ -1,0 +1,95 @@
+{
+  "success": true,
+  "links": [
+    {
+      "url": "https://example.com",
+      "title": "Example Domain"
+    },
+    {
+      "url": "http://www.example.com",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://www.example.com",
+      "title": "Example Domain"
+    },
+    {
+      "url": "http://example.com",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com/////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com/s.js"
+    },
+    {
+      "url": "https://example.com///",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com//////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com///////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "http://www.example.com/cdn-cgi/trace"
+    },
+    {
+      "url": "https://www.example.com/cdn-cgi/trace"
+    },
+    {
+      "url": "https://example.com/cdn-cgi/trace"
+    },
+    {
+      "url": "https://example.com//////////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com/////////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com//////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://www.example.com/s.js"
+    },
+    {
+      "url": "https://example.com/////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "http://example.com/cdn-cgi/trace"
+    },
+    {
+      "url": "https://example.com////////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com////////",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com//",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com/",
+      "title": "Example Domain"
+    },
+    {
+      "url": "https://example.com///////",
+      "title": "Example Domain"
+    }
+  ]
+}

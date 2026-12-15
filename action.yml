@@ -1,149 +1,128 @@
-name: 'qai'
-description: 'AI-powered QA engineer. Code review, testing, and bug detection. Supports multiple LLM providers.'
-author: 'tyler-james-bridges'
-
+name: QAI crawl
+description: Audit a site or preview with Firecrawl and publish the findings.
+author: tyler-james-bridges
 branding:
-  icon: 'check-circle'
-  color: 'green'
+  icon: check-circle
+  color: green
 
 inputs:
   url:
-    description: 'URL to test'
+    description: Public HTTP or HTTPS URL
     required: true
-
-  # Provider selection (auto-detected if not specified)
-  provider:
-    description: 'LLM provider: anthropic, openai, codex, gemini, ollama'
+  firecrawl-api-key:
+    description: Firecrawl API key from GitHub secrets
+    required: true
+  limit:
+    description: Maximum pages to scrape
+    default: '100'
+  fail-on:
+    description: 'Failure threshold: error, warn, never'
+    default: error
+  include:
+    description: Include matching URL paths (glob)
+  exclude:
+    description: Skip matching URL paths (glob)
+  baseline:
+    description: Workspace-relative path to a previous qai-crawl.json. Only new findings can fail the check.
     required: false
-
-  # Provider-specific API keys (pass whichever you have)
-  anthropic_api_key:
-    description: 'Anthropic API key (for Claude)'
-    required: false
-  openai_api_key:
-    description: 'OpenAI API key (for GPT-4)'
-    required: false
-  codex_api_key:
-    description: 'Codex API key'
-    required: false
-  gemini_api_key:
-    description: 'Google Gemini API key'
-    required: false
-
-  # Generic key (use with provider input)
-  api_key:
-    description: 'Generic API key (use with provider input)'
-    required: false
-
-  # Ollama settings (for local models)
-  ollama_base_url:
-    description: 'Ollama base URL (default: http://localhost:11434)'
-    required: false
-    default: 'http://localhost:11434'
-  ollama_model:
-    description: 'Ollama model to use (default: llava)'
-    required: false
-    default: 'llava'
-
-  # Test configuration
-  viewports:
-    description: 'Viewports to test (comma-separated): desktop,mobile,tablet'
-    required: false
-    default: 'desktop,mobile'
-  focus:
-    description: 'Focus area: all, accessibility, performance, forms, visual'
-    required: false
-    default: 'all'
-  timeout:
-    description: 'Timeout in seconds'
-    required: false
-    default: '300'
-
-  # Output options
-  fail_on_bugs:
-    description: 'Fail workflow if critical/high severity bugs found'
-    required: false
+  require-coverage:
+    description: Fail if any baseline page could not be checked. Requires baseline.
     default: 'false'
-  output_format:
-    description: 'Report format: markdown, json, sarif'
-    required: false
-    default: 'markdown'
+  comment:
+    description: Update a single report comment on pull requests
+    default: 'false'
 
 outputs:
-  report:
-    description: 'Path to the QA report file'
-  screenshots:
-    description: 'Path to screenshots directory'
-  bugs_found:
-    description: 'Number of bugs found'
-  critical_bugs:
-    description: 'Number of critical/high severity bugs'
+  report-path:
+    description: Absolute path to the markdown report on this runner
+    value: ${{ steps.audit.outputs.report-path }}
+  errors:
+    description: Error count
+    value: ${{ steps.audit.outputs.errors }}
+  warnings:
+    description: Warning count
+    value: ${{ steps.audit.outputs.warnings }}
 
 runs:
-  using: 'composite'
+  using: composite
   steps:
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
+    - uses: actions/setup-node@v4
       with:
         node-version: '20'
-
-    - name: Install dependencies
+    - name: Build the checked-out CLI
       shell: bash
+      working-directory: ${{ github.action_path }}
       run: |
-        cd ${{ github.action_path }}
-        npm ci
-
-    - name: Install Playwright
-      shell: bash
-      run: npx playwright install chromium --with-deps
-
-    - name: Run QA Tests
-      id: qa-test
+        npm ci --include=dev --ignore-scripts --no-audit --no-fund
+        npm run build
+    - name: Audit pages
+      id: audit
       shell: bash
       env:
-        INPUT_URL: ${{ inputs.url }}
-        INPUT_PROVIDER: ${{ inputs.provider }}
-        INPUT_ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
-        INPUT_OPENAI_API_KEY: ${{ inputs.openai_api_key }}
-        INPUT_CODEX_API_KEY: ${{ inputs.codex_api_key }}
-        INPUT_GEMINI_API_KEY: ${{ inputs.gemini_api_key }}
-        INPUT_API_KEY: ${{ inputs.api_key }}
-        INPUT_OLLAMA_BASE_URL: ${{ inputs.ollama_base_url }}
-        INPUT_OLLAMA_MODEL: ${{ inputs.ollama_model }}
-        INPUT_VIEWPORTS: ${{ inputs.viewports }}
-        INPUT_FOCUS: ${{ inputs.focus }}
-        INPUT_TIMEOUT: ${{ inputs.timeout }}
-        INPUT_OUTPUT_FORMAT: ${{ inputs.output_format }}
+        FIRECRAWL_API_KEY: ${{ inputs.firecrawl-api-key }}
+        URL: ${{ inputs.url }}
+        LIMIT: ${{ inputs.limit }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        INCLUDE: ${{ inputs.include }}
+        EXCLUDE: ${{ inputs.exclude }}
+        BASELINE: ${{ inputs.baseline }}
+        REQUIRE_COVERAGE: ${{ inputs.require-coverage }}
       run: |
-        cd ${{ github.action_path }}
-        node src/index.js
-
-    - name: Upload Screenshots
-      uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: qa-screenshots-${{ github.run_number }}
-        path: screenshots/
-        retention-days: 14
-        if-no-files-found: ignore
-
-    - name: Upload Report
-      uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: qa-report-${{ github.run_number }}
-        path: qa-report.*
-        retention-days: 14
-        if-no-files-found: ignore
-
-    - name: Check for critical bugs
-      if: ${{ inputs.fail_on_bugs == 'true' }}
-      shell: bash
-      run: |
-        if [ -f "qa-report.json" ]; then
-          CRITICAL=$(cat qa-report.json | jq '.bugs | map(select(.severity == "critical" or .severity == "high")) | length')
-          if [ "$CRITICAL" -gt 0 ]; then
-            echo "::error::Found $CRITICAL critical/high severity bugs"
-            exit 1
-          fi
+        baseline=()
+        if [[ -n "$BASELINE" ]]; then
+          file=$(node "$GITHUB_ACTION_PATH/scripts/crawl-action.cjs")
+          baseline=(--baseline "$file")
         fi
+        case "$REQUIRE_COVERAGE" in
+          true) baseline+=(--require-coverage) ;;
+          false|'') ;;
+          *) echo 'Set require-coverage to true or false.' >&2; exit 2 ;;
+        esac
+        dir=$(mktemp -d "$RUNNER_TEMP/qai-crawl.XXXXXXXX")
+        cd "$dir"
+        status=0
+        node "$GITHUB_ACTION_PATH/src/index.js" crawl --limit="$LIMIT" --fail-on="$FAIL_ON" \
+          --include="$INCLUDE" --exclude="$EXCLUDE" --html qai-crawl.html \
+          "${baseline[@]}" -- "$URL" || status=$?
+        if (( status > 1 )); then exit "$status"; fi
+        {
+          echo "status=$status"
+          echo "report-path=$dir/qai-crawl-report.md"
+          echo "json=$dir/qai-crawl.json"
+          echo "html=$dir/qai-crawl.html"
+          echo "artifact=$(basename "$dir")"
+          node -e 'const r = require("./qai-crawl.json"); console.log(`errors=${r.errors}\nwarnings=${r.warnings}`)'
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v4
+      id: reports
+      with:
+        name: ${{ steps.audit.outputs.artifact }}
+        path: |
+          ${{ steps.audit.outputs.report-path }}
+          ${{ steps.audit.outputs.json }}
+          ${{ steps.audit.outputs.html }}
+        if-no-files-found: error
+    - name: Update pull request report
+      if: "!cancelled() && github.event_name == 'pull_request' && inputs.comment == 'true'"
+      uses: actions/github-script@v7
+      env:
+        QAI_ACTION_PATH: ${{ github.action_path }}
+        REPORT_JSON: ${{ steps.audit.outputs.json }}
+        AUDIT_STATUS: ${{ steps.audit.outputs.status }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        ARTIFACT_URL: ${{ steps.reports.outputs.artifact-url }}
+      with:
+        github-token: ${{ github.token }}
+        script: |
+          const { publishComment } = require(process.env.QAI_ACTION_PATH + '/scripts/crawl-action.cjs');
+          try {
+            await publishComment(github, context, process.env);
+          } catch (error) {
+            if (error.status !== 403) throw error;
+            core.warning('GitHub denied the QAI comment update. Check pull-requests: write and token restrictions.');
+          }
+    - name: Apply audit threshold
+      shell: bash
+      env:
+        STATUS: ${{ steps.audit.outputs.status }}
+      run: exit "$STATUS"

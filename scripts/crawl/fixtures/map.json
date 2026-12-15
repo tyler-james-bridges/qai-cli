@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "links": [
+    { "url": "/docs/private" },
+    { "url": "/docs/a/b" },
+    { "url": "/docs/start#hello" },
+    { "url": "/docs/start" },
+    { "url": "https://elsewhere.invalid/docs/other" },
+    { "url": "/docs/gone" },
+    { "url": "/docs/overflow" }
+  ]
+}

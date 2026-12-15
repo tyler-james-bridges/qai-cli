@@ -9,6 +9,10 @@ permissions:
   pull-requests: write
   issues: write
 
+concurrency:
+  group: qai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   review:
     runs-on: ubuntu-latest
@@ -16,7 +20,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -30,6 +35,15 @@ jobs:
           npm install -g github:tyler-james-bridges/qai-cli#main
           qai --version
 
+      # Read head files as data only. Never resolve scripts or dependencies from this directory.
+      - name: Checkout review context
+        uses: actions/checkout@v4
+        with:
+          path: review-source
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
       - name: Run QAI Review
         id: review
         env:
@@ -38,14 +52,28 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          find review-source -type l -delete
+          reviewer="$(npm root -g)/qai-cli/src"
           set +e
-          REVIEW=$(qai review ${{ github.event.pull_request.number }} --json 2>&1)
-          EXIT_CODE=$?
-          printf '%s\n' "$REVIEW" > review-output.json
-          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
-          set -e
+          node - "$reviewer" >review-output.json 2>&1 <<'NODE'
+          const { getDiff, parseChangedFiles, gatherContext } = require(process.argv[2] + '/review');
+          const { getProvider } = require(process.argv[2] + '/providers');
+          const cwd = require('node:path').resolve('review-source');
+          const diff = getDiff({ base: process.env.BASE_SHA, cwd });
+          if (!diff.trim()) {
+            console.log(JSON.stringify({ issues: [] }));
+            process.exit(0);
+          }
+          // main's gatherContext shells out with the basename. Keep unusual paths in the diff only.
+          const safe = parseChangedFiles(diff).filter(({ path }) =>
+            /^[\w. /-]+$/.test(path) && path.split('/').every(p => p && p !== '..' && !p.startsWith('-'))
+          );
+          getProvider().reviewCode(diff, gatherContext(safe, cwd), { focus: 'all' })
+            .then(report => console.log(JSON.stringify(report)));
+          NODE
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
       # Provider/auth/billing failures (credit balance, invalid key, 404 model)
       # are skipped: the job stays green. Only parsed JSON with severity=critical fails.
@@ -53,45 +81,13 @@ jobs:
         id: classify
         run: node scripts/classify-qai-review.js review-output.json "${{ steps.review.outputs.exit_code }}"
 
-      - name: Post Review Comment
-        if: steps.classify.outputs.outcome != 'skipped'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OUTCOME: ${{ steps.classify.outputs.outcome }}
-          NOTE: ${{ steps.classify.outputs.note }}
-        run: |
-          BODY=$(cat review-output.json)
-          if [ "$OUTCOME" = "fail" ]; then
-            HEADER="## 🤖 QAI Code Review — critical findings"
-            INTRO="$NOTE"
-          else
-            HEADER="## 🤖 QAI Code Review"
-            INTRO="$NOTE"
-          fi
-          gh pr comment ${{ github.event.pull_request.number }} \
-            --body "$HEADER
-
-          $INTRO
-
-          <details>
-          <summary>Review Details</summary>
-
-          \`\`\`json
-          $BODY
-          \`\`\`
-
-          </details>"
-
-      # Script is the copy inside the qai package installed from GitHub main.
-      # Do not run the checkout copy: this step has the write token and TYPESAFE_API_KEY.
-      - name: Post change-risk fallback
+      - name: Run change-risk fallback
         if: steps.classify.outputs.outcome == 'skipped'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          SKIP_REASON: ${{ steps.classify.outputs.note }}
-          REVIEW_LOG: review-output.json
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
         run: |
           script="$(npm root -g)/qai-cli/scripts/qai-review-fallback.js"
@@ -99,14 +95,121 @@ jobs:
             echo "::warning::change-risk fallback script is not in the qai install from main"
             exit 0
           fi
-          node "$script" || echo "::warning::change-risk fallback did not complete"
+          node - "$script" <<'NODE'
+          const { runFallback } = require(process.argv[2]);
+          const { spawnSync } = require('node:child_process');
+          const { warnings } = runFallback({
+            pr: process.env.PR_NUMBER,
+            repo: process.env.GH_REPO,
+            runRisk(pr) {
+              const result = spawnSync('qai', ['risk', pr, '--json'], {
+                encoding: 'utf8', timeout: 180000, maxBuffer: 10 * 1024 * 1024,
+              });
+              if (result.stdout) require('node:fs').writeFileSync('change-risk.json', result.stdout);
+              return result;
+            },
+            gh(args) {
+              // Keep issue tracking. The sticky review below owns all PR comments.
+              if (args[0] !== 'issue') return { ok: true };
+              const result = spawnSync('gh', args, { encoding: 'utf8', timeout: 60000 });
+              return { ok: result.status === 0, stdout: result.stdout };
+            },
+          });
+          if (warnings.length) console.warn('::warning::Provider issue tracking did not complete');
+          NODE
+
+      - name: Post Review Comment
+        uses: actions/github-script@v7
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.classify.outputs.outcome }}
+        with:
+          script: |
+            const repo = context.repo;
+            const pr = context.payload.pull_request;
+            const root = `${process.env.GITHUB_SERVER_URL}/${repo.owner}/${repo.repo}`;
+            const run = `${root}/actions/runs/${context.runId}`;
+            const sha = pr.head.sha;
+            const text = (value, limit = 180) => {
+              if (typeof value !== 'string') return '';
+              const line = value.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+              return (line.length > limit ? line.slice(0, limit) + '…' : line)
+                .replace(/[&<>@#*_\[\]`~\\|:!]/g, c => `&#${c.charCodeAt(0)};`);
+            };
+            const levels = ['critical', 'high', 'medium', 'low'];
+            const fs = require('node:fs');
+            const { extractReviewReport } = require('./scripts/classify-qai-review.js');
+            const marker = '<!-- qai:code-review -->';
+            const legacy = /^## 🤖 QAI Code Review(?: — (?:critical findings|AI review unavailable, change-risk fallback))?\r?\n/;
+            const report = extractReviewReport(fs.readFileSync('review-output.json', 'utf8'));
+            const links = [`[${sha.slice(0, 7)}](${root}/commit/${sha})`, `[Review run](${run})`];
+            const lines = ['### QAI code review', ''];
+            if (process.env.OUTCOME === 'skipped') {
+              lines.push('**AI review unavailable.** The change-risk fallback does not block the PR.');
+              let risk;
+              try { risk = JSON.parse(fs.readFileSync('change-risk.json', 'utf8')); } catch {}
+              if (risk?.gate === 'needs-eyes') {
+                lines.push('', 'Manual review recommended. ' + text(risk.summary));
+              } else if (risk?.gate === 'auto-ok') {
+                lines.push('', 'The risk check found no reason for extra review.');
+              } else if (risk?.gate === 'skipped') {
+                lines.push('', 'Risk check skipped because `TYPESAFE_API_KEY` is unset.');
+              } else {
+                lines.push('', 'The risk check did not complete.');
+              }
+            } else if (!report || report.parse_error) {
+              lines.push('**Incomplete.** No readable review report. Check the run before relying on this check.');
+            } else {
+              const issues = report.issues.filter(i => i && typeof i === 'object');
+              const rank = i => levels.includes(i.severity) ? levels.indexOf(i.severity) : levels.length;
+              issues.sort((a, b) => rank(a) - rank(b));
+              const count = issues.filter(i => i.severity === 'critical').length;
+              lines.push(count ? `**Fix ${count} critical finding${count === 1 ? '' : 's'} before merging.**`
+                : !report.issues.length ? '**No findings.**'
+                : !issues.length ? '**Incomplete.** The findings were unreadable.'
+                : '**No critical findings.** The following items are advisory.');
+              const shown = issues.slice(0, 10);
+              for (const [index, item] of shown.entries()) {
+                if (index === 3) lines.push('', '<details>', `<summary>More findings (${shown.length - 3})</summary>`);
+                const { file, line } = item;
+                const level = levels[rank(item)] || 'unrated';
+                let location = '';
+                if (typeof file === 'string' && file.length <= 220 && /^[\w./ -]+$/.test(file)
+                    && !file.split('/').some(p => !p || p === '.' || p === '..') && file !== 'N/A') {
+                  const n = /^[1-9]\d{0,8}$/.test(String(line)) ? Number(line) : null;
+                  const url = `${root}/blob/${sha}/${file.split('/').map(encodeURIComponent).join('/')}`;
+                  location = ` · [${text(file, 220)}${n ? ':' + n : ''}](${url}${n ? '#L' + n : ''})`;
+                }
+                const title = text(item.title, 100) || 'Review finding';
+                lines.push('', `- **${level}** · ${title}${location}`);
+                const detail = text(item.description);
+                const fix = text(item.suggestion);
+                if (detail && detail !== title) lines.push(`  ${detail}`);
+                if (fix && fix !== detail) lines.push(`  **Fix** ${fix}`);
+              }
+              if (issues.length > shown.length) lines.push('', `${issues.length - shown.length} additional findings omitted.`);
+              if (issues.length > 3) lines.push('', '</details>');
+            }
+            const body = [marker, ...lines, '', links.join(' · ')].join('\n');
+            const issues = github.rest.issues;
+            const issue = { ...repo, issue_number: pr.number };
+            const { data: current } = await github.rest.pulls.get({ ...repo, pull_number: pr.number });
+            if (current.head.sha !== sha) return;
+            const comments = await github.paginate(issues.listComments, { ...issue, per_page: 100 });
+            const own = comments.filter(c => c.user?.login === 'github-actions[bot]' && c.user.type === 'Bot');
+            const prior = own.find(c => c.body?.startsWith(marker + '\n'))
+              || own.reverse().find(c => legacy.test(c.body));
+            if (prior) {
+              await issues.updateComment({ ...repo, comment_id: prior.id, body });
+            } else {
+              await issues.createComment({ ...issue, body });
+            }
 
       - name: Skip when provider unavailable
         if: steps.classify.outputs.outcome == 'skipped'
         run: |
           echo "::warning::skipped: provider unavailable"
           echo "${{ steps.classify.outputs.note }}"
-          echo "Posted change-risk fallback. It is not an AI review finding."
           echo "lint and qa-test remain the merge gates."
 
       - name: Fail on Critical Issues

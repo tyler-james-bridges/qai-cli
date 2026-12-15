@@ -1,0 +1,90 @@
+name: QAI crawl self-test
+on:
+  push:
+    paths: ['.github/workflows/qai-crawl-self-test.yml']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      demonstrate_failure:
+        type: boolean
+        description: Leave the broken fixture red instead of asserting its expected failure
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [clean, broken, coverage]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Serve local site and Firecrawl v2 adapter
+        run: |
+          node scripts/crawl/site.js &
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:4173/clean -o /dev/null
+      - uses: ./
+        id: crawl
+        continue-on-error: ${{ matrix.page == 'coverage' || (matrix.page == 'broken' && !inputs.demonstrate_failure) }}
+        env:
+          FIRECRAWL_API_URL: http://127.0.0.1:4173
+        with:
+          url: http://127.0.0.1:4173/${{ matrix.page == 'coverage' && 'clean' || matrix.page }}
+          baseline: ${{ matrix.page == 'coverage' && 'scripts/crawl/fixtures/coverage.json' || '' }}
+          require-coverage: ${{ matrix.page == 'coverage' }}
+          firecrawl-api-key: local-fixture-only
+      - name: Assert audit outcome, report and counts
+        env:
+          PAGE: ${{ matrix.page }}
+          OUTCOME: ${{ steps.crawl.outcome }}
+          REPORT: ${{ steps.crawl.outputs.report-path }}
+          ERRORS: ${{ steps.crawl.outputs.errors }}
+          WARNINGS: ${{ steps.crawl.outputs.warnings }}
+        run: |
+          test -s "$REPORT"
+          test -s "$(dirname "$REPORT")/qai-crawl.html"
+          if [[ "$PAGE" == 'broken' ]]; then
+            test "$OUTCOME:$ERRORS:$WARNINGS" = 'failure:3:4'
+            grep -F 'missing: HTTP 404' "$REPORT"
+          elif [[ "$PAGE" == 'coverage' ]]; then
+            test "$OUTCOME:$ERRORS:$WARNINGS" = 'failure:0:0'
+            grep -F '1 of 2 baseline pages checked' "$REPORT"
+            grep -F '`/bag` · not crawled' "$REPORT"
+          else
+            test "$OUTCOME:$ERRORS:$WARNINGS" = 'success:0:0'
+            grep -F 'No findings.' "$REPORT"
+          fi
+      - name: Run offline tests on Node 20
+        if: matrix.page == 'clean'
+        run: |
+          node --test scripts/crawl/*.test.js
+          node scripts/crawl/demo.js
+
+  live:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Smoke test one public page
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+        run: |
+          if [[ -z "$FIRECRAWL_API_KEY" ]]; then exit 0; fi
+          node -r ./scripts/crawl/record.js src/index.js crawl https://example.com --limit 1 --fail-on never
+          node -e 'if (require("./qai-crawl.json").pages[0]?.status !== 200) process.exit(1)'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-smoke
+          path: |
+            qai-crawl-report.md
+            qai-crawl.json
+            example-*.json
+          if-no-files-found: ignore

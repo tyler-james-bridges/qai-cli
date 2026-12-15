@@ -26,7 +26,7 @@ async function fixture(t, respond) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-function run(t, origin, args, key = randomUUID(), baseline) {
+function run(t, origin, args, key = randomUUID(), baseline, comparisonKey) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'qai-crawl-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const summary = path.join(cwd, 'summary.md');
@@ -36,6 +36,7 @@ function run(t, origin, args, key = randomUUID(), baseline) {
     ...process.env,
     FIRECRAWL_API_KEY: key,
     FIRECRAWL_API_URL: origin,
+    QAI_COMPARISON_KEY: comparisonKey,
     GITHUB_STEP_SUMMARY: summary,
   };
   return new Promise((resolve) => {
@@ -320,7 +321,12 @@ test('gate the preview on new issues, then verify the fix without hiding old err
   const regression = await run(t, origin, flags, undefined, fixed.read('qai-crawl.json'));
   assert.equal(regression.code, 1, regression.stderr);
   assert.equal(JSON.parse(regression.read('qai-crawl.json')).comparison.added.length, 3);
-  assert.match(regression.read('review.html'), /checkout\/start/);
+  const review = regression.read('review.html');
+  assert.ok(review.includes(`href="${seed}"`));
+  assert.ok(review.includes(`href="${origin}/checkout/start"`));
+  assert.match(review, /Follow the link/);
+  assert.match(review, /Copy steps/);
+  assert.doesNotMatch(review, /demo snapshot/i);
   assert.match(regression.stdout, /3 new/);
   assert.match(regression.read('summary.md'), /3 new/);
 });
@@ -366,6 +372,9 @@ test('a missing clean baseline path is visible even if another page replaces it'
   );
   assert.equal(observe.code, 0, observe.stderr);
   assert.match(observe.stdout, /REPORT ONLY/);
+  const summary = observe.read('summary.md');
+  assert.match(summary, /Report only/);
+  assert.doesNotMatch(summary, /Full baseline coverage required/);
 });
 
 test('reject an invalid baseline or conflicting report paths before spending credits', async (t) => {
@@ -387,6 +396,123 @@ test('reject an invalid baseline or conflicting report paths before spending cre
     assert.match(result.stderr, /baseline|path/i);
   }
   assert.equal(calls, 0);
+});
+
+test('conflicting batch entries for one URL must not pass based on their order', async (t) => {
+  let statuses;
+  const origin = await fixture(t, (req) => {
+    if (req.url === '/v2/map') return { success: true, links: [] };
+    if (req.url === '/v2/batch/scrape') return { success: true, id: 'duplicate' };
+    const data = statuses.map((statusCode) => ({ metadata: { sourceURL: origin, statusCode } }));
+    return { success: true, status: 'completed', data };
+  });
+  for (statuses of [
+    [503, 200],
+    [200, 503],
+  ]) {
+    const result = await run(t, origin, [origin, '--fail-on', 'never']);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /conflicting.*retry/i);
+    assert.equal(result.read('summary.md'), 'Earlier step\n');
+  }
+  statuses = [200, 200];
+  const repeated = await run(t, origin, [origin, '--fail-on', 'never']);
+  assert.equal(repeated.code, 0, repeated.stderr);
+  assert.equal(JSON.parse(repeated.read('qai-crawl.json')).pages.length, 1);
+});
+
+test('strict comparisons distinguish identical and changed masked routes without exposing values', async (t) => {
+  const secret = require('node:crypto').randomBytes(32).toString('hex');
+  let path;
+  const origin = await fixture(t, (req, res, body) => {
+    if (req.url === '/v2/map') return { success: true, links: [] };
+    if (req.url === '/v2/batch/scrape') {
+      path = body.urls[0];
+      return { success: true, id: 'sample' };
+    }
+    const metadata = { sourceURL: path, statusCode: 200, title: 'Bag', description: 'Bag' };
+    const html = '<html lang="en"><link rel="canonical" href="/"><h1>Bag</h1></html>';
+    return {
+      success: true,
+      status: 'completed',
+      data: [{ metadata, html, markdown: 'Bag '.repeat(60) }],
+    };
+  });
+  const url = origin + '/bag?token=SYNTHETIC_A';
+  const base = await run(t, origin, [url], undefined, undefined, secret);
+  assert.equal(base.code, 0, base.stderr);
+  const raw = base.read('qai-crawl.json');
+  const flags = ['--baseline', 'base.json', '--require-coverage', '--html', 'report.html'];
+  for (const [target, key, expected] of [
+    [url, secret, 0],
+    [url.replace('_A', '_B'), secret, 1],
+    [url, undefined, 1],
+    [url, 'c'.repeat(64), 1],
+  ]) {
+    const result = await run(t, origin, [target, ...flags], undefined, raw, key);
+    assert.equal(result.code, expected, result.stderr);
+    const json = result.read('qai-crawl.json');
+    const display =
+      result.read('report.html') + result.read('summary.md') + result.stdout + result.stderr;
+    assert.ok(
+      ![secret, 'SYNTHETIC_', 'c'.repeat(64)].some((s) => (display + json + raw).includes(s)),
+    );
+    assert.equal(JSON.parse(json).comparison.coverage.checked, expected === 0 ? 1 : 0);
+    assert.ok(!display.includes('urlProof'));
+    if (expected === 0) assert.notDeepEqual(JSON.parse(json).urlProof, JSON.parse(raw).urlProof);
+  }
+});
+
+test('masked link comparisons require matching evidence, not a copied proof or missing links', async (t) => {
+  const secret = require('node:crypto').randomBytes(32).toString('hex');
+  let links;
+  let status;
+  const origin = await fixture(t, (req, res) => {
+    if (req.method === 'HEAD') {
+      res.statusCode = status;
+      return {};
+    }
+    if (req.url === '/v2/map') return { success: true, links: [] };
+    if (req.url === '/v2/batch/scrape') return { success: true, id: 'sample' };
+    const metadata = { sourceURL: origin, statusCode: 200, title: 'Bag', description: 'Bag' };
+    const html = '<html lang="en"><link rel="canonical" href="/"><h1>Bag</h1></html>';
+    return {
+      success: true,
+      status: 'completed',
+      data: [{ metadata, html, markdown: 'Bag '.repeat(60), links }],
+    };
+  });
+  async function check(targets, code, base) {
+    links = targets;
+    status = code;
+    const args = base ? [origin, '--baseline', 'base.json'] : [origin];
+    const r = await run(t, origin, args, undefined, base && JSON.stringify(base), secret);
+    const raw = r.read('qai-crawl.json');
+    assert.ok(!raw.includes(secret) && !raw.includes('SYNTHETIC_'));
+    return { report: JSON.parse(raw), exit: r.code };
+  }
+  const a = ['/buy?token=SYNTHETIC_A'];
+  const b = ['/buy?token=SYNTHETIC_B'];
+  const { report: prior } = await check(a, 404);
+  const { report: other } = await check(b, 200);
+  assert.equal((await check(a, 404, prior)).exit, 0);
+  assert.equal((await check(b, 404, prior)).exit, 1);
+  assert.equal((await check(b, 404, { ...prior, urlProof: other.urlProof })).exit, 1);
+  const { report: unknown } = await check(undefined, 200, prior);
+  assert.equal(unknown.comparison.unverified, 1);
+  assert.equal(unknown.comparison.resolved.length, 0);
+  const { report: removed } = await check([], 200, prior);
+  assert.equal(removed.comparison.resolved.length, 1);
+});
+
+test('invalid comparison keys fail before contacting Firecrawl', async (t) => {
+  const origin = await fixture(t, () => assert.fail('unexpected API request'));
+  for (const key of ['too-short', 'z'.repeat(64), 'f'.repeat(64)]) {
+    const result = await run(t, origin, [origin], 'f'.repeat(64), undefined, key);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /QAI_COMPARISON_KEY/);
+    assert.ok(!result.stderr.includes(key));
+  }
 });
 
 test('invalid batch evidence is a tool error even when findings cannot fail CI', async (t) => {

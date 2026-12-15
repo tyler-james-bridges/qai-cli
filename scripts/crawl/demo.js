@@ -75,6 +75,7 @@ async function demo(cli = require.resolve('../../src/index.js')) {
           ...process.env,
           FIRECRAWL_API_KEY: 'fixture',
           FIRECRAWL_API_URL: origin,
+          QAI_CRAWL_DEMO_ORIGIN: origin,
           GITHUB_STEP_SUMMARY: '',
           NO_PROXY: '127.0.0.1',
         },

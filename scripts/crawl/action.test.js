@@ -49,6 +49,23 @@ test('one broken target shows one row, a repair and a bounded list of distinct s
   assert.doesNotMatch(body, /Missing title|\/guide\/4|score/i);
 });
 
+test('redacted URLs cannot prove a single affected page or a shared destination', () => {
+  const masked = origin + '/guide?token=[REDACTED]';
+  const target = origin + '/pricing?key=[REDACTED]';
+  for (const findings of [
+    broken.slice(0, 4).map((finding) => ({ ...finding, url: masked })),
+    broken.slice(0, 4).map((finding) => ({
+      ...finding, target, message: `Internal link ${target}: HTTP 404.`,
+    })),
+  ]) {
+    const body = renderComment({
+      ...failed, pages: findings.map(({ url }) => ({ url })), findings, errors: 4,
+    }, { status: 1 });
+    assert.match(body, /HTTP 404.*4 findings.*redacted/i);
+    assert.doesNotMatch(body, /shared link|on the affected page or restore/);
+  }
+});
+
 test('report scope follows the CLI comparison and status, including partial coverage', () => {
   const existing = renderComment({
     ...failed,

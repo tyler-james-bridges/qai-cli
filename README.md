@@ -8,10 +8,10 @@ Evidence-based QA checks from your terminal. The default path fetches a URL, rec
 
 ## Try the 100-page demo without a key
 
-`qai crawl` is on the PR branch. Start here with Node 20+ and npm 10+. The demo runs the checkout's CLI, so a global install is unnecessary.
+Start with Node 20+ and npm 10+. The demo runs the CLI from `main`, so a global install is unnecessary.
 
 ```bash
-git clone --branch feat/firecrawl-site-audit --single-branch https://github.com/tyler-james-bridges/qai-cli.git
+git clone --branch main --single-branch https://github.com/tyler-james-bridges/qai-cli.git
 cd qai-cli
 npm ci
 npm run demo:crawl
@@ -33,7 +33,7 @@ The demo succeeds only when all three results match. The loopback URLs describe 
 npm install -g qai-cli
 ```
 
-The global install provides the published release. Until 3.4.0 ships, use `node src/index.js` in place of `qai` for the new commands from the checkout above:
+The global install provides the published release. Use `node src/index.js` in place of `qai` for the crawl commands from the checkout above:
 
 ```bash
 node src/index.js crawl --help
@@ -116,10 +116,10 @@ Performance findings use crawl-time signals, not Lighthouse scores. The CLI skip
 
 ### GitHub Action for previews
 
-Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview deploys. Use a commit SHA until the maintainer creates the `v3` ref.
+Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview deploys. The example pins the first merged crawl implementation. Replace the SHA with a newer reviewed commit when upgrading. Use `tyler-james-bridges/qai-cli@v3` only after a maintainer creates that ref.
 
 ```yaml
-- uses: tyler-james-bridges/qai-cli@v3
+- uses: tyler-james-bridges/qai-cli@f5e625848efd5fa915ef6546a6ab2c7d30bd339e
   with:
     url: ${{ steps.preview.outputs.url }}
     firecrawl-api-key: ${{ secrets.FIRECRAWL_API_KEY }}
@@ -269,7 +269,7 @@ Existing scan workflows should use the `scan` subdirectory and a provider key.
 
 ## Releasing
 
-Version is already bumped on `main` (`npm version`). To publish:
+The maintainer should select an unused release version and ensure `package.json` and the lockfile match it before tagging. Do not reuse or move existing release tags.
 
 ```bash
 git tag vX.Y.Z

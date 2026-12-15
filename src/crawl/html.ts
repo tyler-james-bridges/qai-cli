@@ -45,7 +45,15 @@ function displayUrl(raw: string, origin?: string) {
   return escape(url && url.origin === origin ? url.pathname + url.search : raw);
 }
 
-function link(raw: string, label: string, fallback = label) {
+interface ReportView {
+  origin?: string;
+  demo: boolean;
+}
+
+const replay = 'Replay with <code>npm run demo:crawl</code> from the qai-cli checkout.';
+
+function link(view: ReportView, raw: string, label: string, fallback = label) {
+  if (view.demo) return fallback;
   const url = httpUrl(raw);
   if (!url || raw.includes('[REDACTED]')) return fallback;
   return `<a href="${escape(url.href)}" target="_blank" rel="noopener noreferrer" title="${escape(raw)}">${label}${icon('arrow')}</a>`;
@@ -133,7 +141,8 @@ function headline(result: CrawlResult, groups: Group[]) {
 
 const batchSize = 5;
 
-function branchMap(sources: Group['sources'], origin?: string) {
+function branchMap(sources: Group['sources'], view: ReportView) {
+  const { origin, demo } = view;
   const height = sources.length * 64;
   const paths = sources.map((_, i) => {
     const y = i * 64 + 32;
@@ -143,10 +152,10 @@ function branchMap(sources: Group['sources'], origin?: string) {
     <div class="sources">${sources
       .map(
         ({ url: source, title }, i) => `<div class="source">
-      <button data-source="${escape(source)}" aria-pressed="${!i}" title="${escape(source)}">
+      <button data-source="${demo ? displayUrl(source, origin) : escape(source)}" aria-pressed="${!i}" title="${escape(source)}">
         ${icon('page')}<span>${displayUrl(source, origin)}</span>${title ? `<small>${escape(title)}</small>` : ''}
       </button>
-      ${link(source, `<span class="sr">Open ${displayUrl(source, origin)}</span>`, '')}
+      ${link(view, source, `<span class="sr">Open ${displayUrl(source, origin)}</span>`, '')}
     </div>`,
       )
       .join('')}</div>
@@ -154,7 +163,8 @@ function branchMap(sources: Group['sources'], origin?: string) {
   </div>`;
 }
 
-function detail({ finding, sources }: Group, open: boolean, fixed: boolean, origin?: string) {
+function detail({ finding, sources }: Group, open: boolean, fixed: boolean, view: ReportView) {
+  const { origin, demo } = view;
   const { severity, message, url } = finding;
   const target = finding.check === 'broken-links' ? finding.target : undefined;
   const status = target && message.match(/: (HTTP \d{3}|request failed)\.$/)?.[1];
@@ -163,11 +173,19 @@ function detail({ finding, sources }: Group, open: boolean, fixed: boolean, orig
   const title = target ? displayUrl(target, origin) : escape(message);
   const hasMap = !!target || sources.length > 1;
   const previous = fixed ? 'Baseline ' : '';
-  const steps = [
-    `${fixed ? 'Baseline page' : target ? 'Open' : 'Page'} <span class="selected">${hasMap ? escape(url) : link(url, escape(url))}</span>`,
-    target && !fixed && `Follow the link to <span>${escape(target)}</span>`,
-    `${fixed ? 'Previously observed' : 'Observed'} · <span>${status && !fixed ? status : escape(message)}</span>`,
-  ].filter(Boolean);
+  const reproduce = target && !fixed && !demo;
+  const steps = demo
+    ? [
+        `${fixed ? 'Baseline source' : 'Source'} <span class="selected">${displayUrl(url, origin)}</span>`,
+        target && `Destination <span>${title}</span>`,
+        `${fixed ? 'Previously observed' : 'Observed'} · <span>${status || escape(message)}</span>`,
+        `Demo snapshot · ${replay}`,
+      ]
+    : [
+        `${fixed ? 'Baseline page' : target ? 'Open' : 'Page'} <span class="selected">${hasMap ? escape(url) : link(view, url, escape(url))}</span>`,
+        target && !fixed && `Follow the link to <span>${escape(target)}</span>`,
+        `${fixed ? 'Previously observed' : 'Observed'} · <span>${status && !fixed ? status : escape(message)}</span>`,
+      ];
   const check = checks[finding.check];
   const summary = `<summary>
     <span class="severity"><b class="signal">${icon(tone)}</b>${label}</span>
@@ -175,14 +193,14 @@ function detail({ finding, sources }: Group, open: boolean, fixed: boolean, orig
     <span class="check">${check}${sources.length > 1 ? ` · ${count(sources.length, 'page')}` : ''}</span>${icon('down')}
   </summary>`;
   const evidence = `<div class="evidence">
-    <div><h3>${fixed ? 'Baseline evidence' : target ? 'Reproduce' : 'Evidence'}</h3>
-      <div class="steps" aria-live="polite">${steps.join('\n')}</div>
+    <div><h3>${fixed ? 'Baseline evidence' : reproduce ? 'Reproduce' : 'Evidence'}</h3>
+      <div class="steps" aria-live="polite">${steps.filter(Boolean).join('\n')}</div>
     </div>
-    <button class="copy interactive" data-copy>${icon('copy')}<span aria-live="polite">${fixed || !target ? 'Copy evidence' : 'Copy steps'}</span></button>
+    <button class="copy interactive" data-copy>${icon('copy')}<span aria-live="polite">${reproduce ? 'Copy steps' : 'Copy evidence'}</span></button>
   </div>`;
   const batches = [];
   for (let i = 0; hasMap && i < sources.length; i += batchSize) {
-    batches.push(branchMap(sources.slice(i, i + batchSize), origin));
+    batches.push(branchMap(sources.slice(i, i + batchSize), view));
   }
   const pager =
     batches.length > 1
@@ -199,7 +217,7 @@ function detail({ finding, sources }: Group, open: boolean, fixed: boolean, orig
         <div class="pages">${batches.join('')}</div>
         <div class="node">
           <div class="result"><b class="signal">${icon(tone)}</b>${fixed ? 'Previously · ' : ''}${status || check}</div>
-          <strong>${target ? link(target, title) : title}</strong>
+          <strong>${target ? link(view, target, title) : title}</strong>
         </div>
       </div>
       ${pager}
@@ -208,9 +226,9 @@ function detail({ finding, sources }: Group, open: boolean, fixed: boolean, orig
   return `<details class="${tone}"${open ? ' open' : ''}>${summary}${diagram}${evidence}</details>`;
 }
 
-function coverage(pages: CrawlResult['pages'], origin?: string) {
+function coverage(pages: CrawlResult['pages'], view: ReportView) {
   return `<details open><summary>Pages checked ${icon('down')}</summary><ul class="coverage">
-    ${pages.map(({ url, status }) => `<li><b>${status ? `HTTP ${status}` : 'Fetch failed'}</b>${link(url, displayUrl(url, origin))}</li>`).join('')}
+    ${pages.map(({ url, status }) => `<li><b>${status ? `HTTP ${status}` : 'Fetch failed'}</b>${link(view, url, displayUrl(url, view.origin))}</li>`).join('')}
   </ul></details>`;
 }
 
@@ -233,9 +251,10 @@ function coverageNotice({ comparison }: CrawlResult) {
 
 const hash = (text: string) => createHash('sha256').update(text).digest('base64');
 
-export function html(result: CrawlResult, failOn: FailOn): string {
+export function html(result: CrawlResult, failOn: FailOn, demo = false): string {
   const { comparison, pages, errors, warnings, durationMs } = result;
   const origin = pages[0] && httpUrl(pages[0].url)?.origin;
+  const view = { origin, demo };
   const blocked = exitCode(result, failOn);
   const partial = comparison?.coverage?.gaps.length;
   const verdict = blocked
@@ -264,7 +283,7 @@ export function html(result: CrawlResult, failOn: FailOn): string {
   const heading = headline(result, views[0]!.groups);
   const name = comparison ? 'Regression review' : 'Crawl report';
   const panels = views.map(({ name, id, empty, groups }) => {
-    const details = groups.map((item, i) => detail(item, !i, id === 'fixed', origin)).join('');
+    const details = groups.map((item, i) => detail(item, !i, id === 'fixed', view)).join('');
     const clean =
       (id === 'new' || id === 'current') &&
       !result.findings.length &&
@@ -272,7 +291,7 @@ export function html(result: CrawlResult, failOn: FailOn): string {
       pages.length;
     return `<section id="${id}" aria-label="${name} findings">
       ${comparison ? `<h2>${name} findings</h2>` : ''}
-      ${details || (clean ? coverage(pages, origin) : `<p class="empty">${empty}</p>`)}
+      ${details || (clean ? coverage(pages, view) : `<p class="empty">${empty}</p>`)}
     </section>`;
   });
   return `<!doctype html>
@@ -290,7 +309,7 @@ export function html(result: CrawlResult, failOn: FailOn): string {
 </header>
 <main>
   <div class="verdict ${state}"><b class="signal">${icon(state)}</b><strong>${verdict}</strong><span>${policy}</span></div>
-  <h1>${heading}</h1>
+  <h1>${heading}</h1>${demo ? `<p class="notice"><strong>Demo snapshot.</strong> The local server has stopped. ${replay}</p>` : ''}
   ${coverageNotice(result)}
   ${comparison?.unverified ? `<p class="notice">${count(comparison.unverified, 'unverified baseline finding')}. Check crawl coverage before treating ${comparison.unverified === 1 ? 'it' : 'them'} as fixed.</p>` : ''}
   <div class="bar">

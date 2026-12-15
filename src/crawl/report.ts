@@ -4,6 +4,7 @@ import { missingContent, titleKey } from './checks/missing-content';
 import { performance } from './checks/performance';
 import { seoBasics } from './checks/seo-basics';
 import type { Comparison, Context, CrawlResult, FailOn, Page } from './types';
+import type { UrlProof } from './url-proof';
 
 const checks = [brokenLinks, httpStatus, missingContent, performance, seoBasics];
 
@@ -52,7 +53,7 @@ export function exitCode(result: CrawlResult, failOn: FailOn) {
 }
 
 export function json(
-  result: CrawlResult,
+  result: CrawlResult & { urlProof?: UrlProof },
   clean: (value: string, field: string) => string = (value) => value,
 ) {
   return (
@@ -75,16 +76,23 @@ export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
   return `Pages crawled: ${pages.length} | Errors: ${errors} | Warnings: ${warnings} | Duration: ${durationMs} ms`;
 }
 
-export function markdown(result: CrawlResult, clean = (value: string) => value) {
+export function markdown(
+  result: CrawlResult,
+  clean = (value: string) => value,
+  failOn: FailOn = 'error',
+) {
   // Count original URLs, then redact each value before wrapping it in Markdown.
   const code = (value: string) => '`' + clean(value).replace(/[`|\r\n]/g, encodeURIComponent) + '`';
   const lines = ['# QAI crawl', '', summary(result), ''];
+  if (failOn === 'never')
+    lines.push('**Report only.** Findings and coverage gaps do not block this run.', '');
   if (result.comparison) {
     const { added, unverified, coverage } = result.comparison;
     lines.push(`**Since baseline** · ${changes(result.comparison)}`, '');
     if (coverage?.gaps.length) {
       lines.push('## Coverage gaps', '');
-      if (coverage.required) lines.push('Full baseline coverage required.', '');
+      if (coverage.required && failOn !== 'never')
+        lines.push('Full baseline coverage required.', '');
       lines.push('Check the map, filters and crawl limit, then rerun.', '');
       for (const { path, reason, count } of coverage.gaps) {
         lines.push(`- ${code(path)} · ${reason}${count > 1 ? ` (${count} baseline pages)` : ''}`);

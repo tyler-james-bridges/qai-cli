@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { readFile, rm } = require('node:fs/promises');
+const { join } = require('node:path');
+const { demo } = require('./demo');
 const { createHash } = require('node:crypto');
 const { parseDocument, DomUtils } = require('htmlparser2');
 const { html } = require('../../dist/crawl/html');
@@ -122,4 +125,31 @@ test('hostile fields stay inert and only the built-in script and style can run',
   assert.equal(anchors.length, 1);
   assert.equal(new URL(anchors[0].attribs.href).origin, 'https://shop.test');
   assert.match(anchors[0].attribs.rel, /noreferrer/);
+});
+
+test('the stopped demo keeps evidence and replay instructions without live links', async (t) => {
+  const dir = await demo();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const name of ['main', 'before', 'after']) {
+    const doc = parseDocument(await readFile(join(dir, name + '.html'), 'utf8'));
+    const body = text(tags('main', doc)[0]);
+    assert.equal(tags('a', doc).length, 0, name);
+    assert.match(body, /demo snapshot/i);
+    assert.match(body, /server has stopped/);
+    assert.match(body, /npm run demo:crawl/);
+    assert.doesNotMatch(body, /Open |Follow the link|Reproduce|Copy steps/);
+    if (name === 'main') {
+      assert.equal(tags('li', doc).length, 100);
+      assert.match(body, /\/guide\/100/);
+      continue;
+    }
+    const section = byId(name === 'before' ? 'new' : 'fixed', doc);
+    const evidence = DomUtils.findOne((el) => el.attribs.class === 'steps', section.children);
+    assert.match(text(evidence), /\/guide\/1\b/);
+    assert.match(text(evidence), /\/pricing/);
+    assert.match(text(evidence), /HTTP 404/);
+    assert.doesNotMatch(text(evidence), /127\.0\.0\.1/);
+    assert.match(text(evidence), /npm run demo:crawl/);
+    assert.match(text(section), /Copy evidence/);
+  }
 });

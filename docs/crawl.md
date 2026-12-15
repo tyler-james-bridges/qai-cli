@@ -31,6 +31,18 @@ Comparison matches page paths and query strings across deployment origins. It di
 
 To confirm repairs, compare the next build to the failed run's JSON. To decide whether to merge, compare it again to the trusted production baseline. Keep the baseline up to date after successful deployments.
 
+Masked URLs are for display, not identity. If a source or broken destination contains `[REDACTED]`, QAI cannot prove it matches an earlier URL. It counts the current finding as new and the prior one as unverified. A masked source also counts as a coverage gap, even when each run has only one such page. A recurring failure on a signed URL may therefore keep blocking. Use stable public paths when comparing deployments.
+
+### Compare signed URLs on trusted runners
+
+If the exact signed URL stays stable across builds, optionally set `QAI_COMPARISON_KEY` in both environments before generating the baseline and preview. Use a separate random 32-byte key encoded as 64 hex characters. Store it as a CI secret, scope it to the audit step and never reuse your Firecrawl key. It has no role in API authentication. Only use it with trusted workflows and baselines.
+
+The JSON file includes a `urlProof` with a fresh nonce and keyed HMAC tags. These let a later run verify the same private route without putting the original value in the report. Keep the JSON artifact private. An exact route match uses the full path and query string for internal links and the full URL for external links. The proof is bound to the baseline pages and findings. It does not establish the origin or freshness of a report.
+
+Changed signatures, missing or rotated keys, legacy reports, and distinct URLs that collapse to one masked value fall back to the conservative rule. Rebuild your trusted baseline after rotating the key. If a link list is missing, QAI cannot count an earlier broken link as repaired.
+
+Changing the response budget does not prove a repair. If a previously slow page has no timing or still exceeds its original budget, the prior finding stays unverified even when the preview's higher budget permits the response.
+
 ### Require the same pages on every deploy
 
 A preview can pass every check on the pages it discovers while missing a page like `/bag`. Add `--require-coverage` to a baseline comparison to fail that run with exit `1`, or set `require-coverage: true` in the action. Both require a baseline. `--fail-on never` still writes the evidence and exits `0` for an incomplete comparison.

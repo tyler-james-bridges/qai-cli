@@ -48,10 +48,16 @@ export function exitCode({ errors, warnings }: CrawlResult, failOn: FailOn) {
   return errors || (failOn === 'warn' && warnings) ? 1 : 0;
 }
 
-export function json(result: CrawlResult, clean = (value: string) => value) {
+export function json(
+  result: CrawlResult,
+  clean: (value: string, field: string) => string = (value) => value,
+) {
   return (
-    JSON.stringify(result, (_, value) => (typeof value === 'string' ? clean(value) : value), 2) +
-    '\n'
+    JSON.stringify(
+      result,
+      (field, value) => (typeof value === 'string' ? clean(value, field) : value),
+      2,
+    ) + '\n'
   );
 }
 
@@ -59,12 +65,9 @@ export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
   return `Pages crawled: ${pages.length} | Errors: ${errors} | Warnings: ${warnings} | Duration: ${durationMs} ms`;
 }
 
-// Keep untrusted URLs inside a single code span, even in GitHub tables and comments.
-function code(value: string) {
-  return '`' + value.replace(/[`|\r\n]/g, encodeURIComponent) + '`';
-}
-
-export function markdown(result: CrawlResult) {
+export function markdown(result: CrawlResult, clean = (value: string) => value) {
+  // Count original URLs, then redact each value before wrapping it in Markdown.
+  const code = (value: string) => '`' + clean(value).replace(/[`|\r\n]/g, encodeURIComponent) + '`';
   const lines = ['# QAI crawl', '', summary(result), ''];
   if (!result.findings.length) return lines.join('\n') + '\nNo findings.\n';
 
@@ -91,7 +94,7 @@ export function markdown(result: CrawlResult) {
   for (const { check, url, severity, message } of result.findings) {
     if (group !== check) lines.push('', `### ${check}`, '');
     group = check;
-    const text = check === 'broken-links' ? code(message) : message;
+    const text = check === 'broken-links' ? code(message) : clean(message);
     lines.push(`- **${severity}** ${code(url)} ${text}`);
   }
   return lines.join('\n') + '\n';

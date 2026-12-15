@@ -141,6 +141,57 @@ test('CLI filters map before capping, retries, reconciles missing pages and prob
   assert.deepEqual(heads, ['/not-found']);
 });
 
+test('redact preview values without merging pages or breaking report markup', async (t) => {
+  const key = randomUUID();
+  const sources = ['/preview?token=DEMO_A&view=full', '/preview?token=DEMO_B&view=full'];
+  const link = '/lost?%74oken=DEMO_C&lang=en&X-Amz-Signature=DEMO_D';
+  const hits = [];
+  const origin = await fixture(t, (req, res) => {
+    if (req.method === 'HEAD') {
+      hits.push(req.url);
+      res.statusCode = 404;
+      return {};
+    }
+    if (req.url === '/v2/map') return { success: true, links: sources.map((url) => ({ url })) };
+    if (req.url === '/v2/batch/scrape') return { success: true, id: 'preview' };
+    const data = sources.map((sourceURL, i) => ({
+      metadata: {
+        sourceURL,
+        url: `/page/${i}?API_KEY=DEMO_E`,
+        statusCode: 200,
+        title: `Guide ${i} | Bearer DEMO_F`,
+        description: `password=https://example.invalid/DEMO_G\n${key}`,
+      },
+      markdown: 'Private body DEMO_H. '.repeat(12),
+      html: '<html lang="en"><link rel="canonical" href="/"><h1>Guide</h1></html>',
+      links: [link],
+    }));
+    return { success: true, status: 'completed', data };
+  });
+  const result = await run(t, origin, [origin + sources[0]], key);
+  assert.equal(result.code, 1, result.stderr);
+  assert.deepEqual(hits, [link]);
+  const md = result.read('qai-crawl-report.md');
+  const raw = result.read('qai-crawl.json');
+  assert.equal(result.read('summary.md'), 'Earlier step\n' + md);
+  const output = md + raw + result.stdout + result.stderr;
+  assert.ok(!output.includes(key) && !output.includes('DEMO_'));
+  const report = JSON.parse(raw);
+  const url = origin + '/preview?token=[REDACTED]&view=full';
+  const target = origin + '/lost?%74oken=[REDACTED]&lang=en&X-Amz-Signature=[REDACTED]';
+  assert.equal(report.pages[0].title, 'Guide 0 | [REDACTED]');
+  assert.equal(report.pages[0].description, 'password=[REDACTED]\n[REDACTED]');
+  assert.equal(report.pages[0].finalUrl, origin + '/page/0?API_KEY=[REDACTED]');
+  assert.deepEqual(report.pages[0].links, [target]);
+  assert.deepEqual(report.sharedBrokenLinks, [{ target, affectedPages: 2 }]);
+  assert.equal(report.errors, 2);
+  assert.equal(report.warnings, 0);
+  assert.equal(report.findings[0].message, `Internal link ${target}: HTTP 404.`);
+  assert.equal(md.split(`| \`${url}\` | 1 | 0 |`).length - 1, 2);
+  assert.ok(md.includes(`| \`${target}\` | 2 |`));
+  assert.ok(md.includes(`- **error** \`${url}\` \`Internal link ${target}: HTTP 404.\``));
+});
+
 async function linkedPages(t, links, onHead, count = 1) {
   const data = Array.from({ length: count }, (_, i) => ({
     metadata: {

@@ -2,11 +2,8 @@ import { appendFile, writeFile } from 'node:fs/promises';
 import { fetchPages } from './firecrawl';
 import { linkStatuses } from './links';
 import { CrawlError, parseOptions } from './options';
+import { reportRedactor } from './redact';
 import { audit, exitCode, json, markdown, summary } from './report';
-
-const {
-  redactString,
-}: { redactString: (s: string) => string } = require('../../src/verify/redact');
 
 export async function runCrawl(args: string[]) {
   const start = Date.now();
@@ -25,8 +22,8 @@ export async function runCrawl(args: string[]) {
     const statuses = await linkStatuses(pages, options.url, options.checkExternal);
     const { budgetMs, checkExternal } = options;
     const result = audit(pages, { statuses, budgetMs, checkExternal }, Date.now() - start);
-    const clean = (value: string) => redactString(value.replaceAll(key, '[REDACTED]'));
-    const report = clean(markdown(result));
+    const clean = reportRedactor(key);
+    const report = markdown(result, clean);
     try {
       await writeFile(options.report, report);
       await writeFile(options.json, json(result, clean));

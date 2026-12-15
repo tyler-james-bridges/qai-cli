@@ -23,7 +23,7 @@ When multiple pages link to the same broken destination, the report lists that d
 - Link checks reuse page results, including redirect destinations. For other links the runner makes up to eight concurrent HEAD requests, once per URL. Path filters restrict scrapes, not HEAD requests. HEAD does not follow redirects or send the Firecrawl key. Some servers reject HEAD even when GET works. The runner blocks nonpublic addresses except the exact loopback IP origin used for local fixtures.
 - Response times and redirect counts depend on metadata. Total job duration includes discovery, polling and link checks. HTML weight counts UTF-8 bytes without images, scripts or other downloads.
 - Previews often set `noindex` on purpose. Keep `--fail-on error` if that warning should not block a merge.
-- JSON includes `pages`, `findings`, `errors`, `warnings` and `durationMs`. Page records include requested and final URLs, so avoid URLs containing credentials. Review public links before posting a report on a public PR.
+- JSON includes `pages`, `findings`, `errors`, `warnings` and `durationMs`. Reports mask the Firecrawl key and common sensitive query values such as `token`, `api_key` and `signature`. Two URLs that differ only by a hidden value still count as separate pages. Avoid credentials in URLs and review the report before sharing it publicly.
 
 ## Use a report in later steps
 

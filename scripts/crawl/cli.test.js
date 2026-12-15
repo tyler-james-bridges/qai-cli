@@ -141,6 +141,111 @@ test('CLI filters map before capping, retries, reconciles missing pages and prob
   assert.deepEqual(heads, ['/not-found']);
 });
 
+async function linkedPages(t, links, onHead, count = 1) {
+  const data = Array.from({ length: count }, (_, i) => ({
+    metadata: {
+      sourceURL: `/guide/${i}`,
+      url: i === 0 ? '/published' : `/guide/${i}`,
+      statusCode: 200,
+      title: `Guide ${i}`,
+      description: 'An example guide',
+    },
+    html: '<html lang="en"><link rel="canonical" href="/"><h1>Guide</h1></html>',
+    markdown: 'A paragraph of guide content. '.repeat(8),
+    links,
+  }));
+  return fixture(t, (req, res) => {
+    if (req.method === 'HEAD') {
+      assert.equal(req.headers.authorization, undefined);
+      onHead(req, res);
+      return;
+    }
+    if (req.url === '/v2/map') {
+      return { success: true, links: data.map((doc) => ({ url: doc.metadata.sourceURL })) };
+    }
+    if (req.url === '/v2/batch/scrape') return { success: true, id: 'guides' };
+    assert.equal(req.url, '/v2/batch/scrape/guides');
+    return { success: true, status: 'completed', data };
+  });
+}
+
+test('seven stalled HEADs leave capacity to drain shared links despite failures', async (t) => {
+  const targets = Array.from({ length: 24 }, (_, i) => `/probe/${i}`);
+  const links = [...targets, '/probe/8#again', '/guide/0', '/published#section'];
+  const requests = [];
+  const held = [];
+  let active = 0;
+  let peak = 0;
+  const origin = await linkedPages(
+    t,
+    links,
+    (req, res) => {
+      const n = requests.push(req.url);
+      peak = Math.max(peak, ++active);
+      res.on('close', () => active--);
+      // Release on progress, not a sleep: a pool waiting for a whole batch would stall.
+      if (n <= 7) return held.push(res);
+      setImmediate(() => {
+        if (n === 8) return res.destroy();
+        res.writeHead(n === 9 ? 404 : n === 10 ? 503 : 200).end();
+        if (n === targets.length) held.forEach((pending) => pending.end());
+      });
+    },
+    48,
+  );
+
+  const result = await run(t, origin, [origin + '/guide/0', '--timeout', '5s']);
+  assert.equal(result.code, 1, result.stderr);
+  assert.equal(peak, 8);
+  assert.deepEqual([...requests].sort(), targets.sort());
+  const report = JSON.parse(result.read('qai-crawl.json'));
+  assert.equal(report.errors, 144);
+  assert.equal(report.warnings, 0);
+  const sources = new Set(Array.from({ length: 48 }, (_, i) => `${origin}/guide/${i}`));
+  for (const [i, reason] of ['request failed', 'HTTP 404', 'HTTP 503'].entries()) {
+    const target = origin + requests[7 + i];
+    const findings = report.findings.filter((f) => f.target === target);
+    assert.deepEqual(new Set(findings.map((f) => f.url)), sources);
+    assert.ok(findings.every((f) => f.message.includes(reason)));
+  }
+});
+
+test('external opt-in warns on another loopback origin without contacting it', async (t) => {
+  let hits = 0;
+  const other = await fixture(t, () => {
+    hits++;
+    return {};
+  });
+  const origin = await linkedPages(t, [other + '/private'], () => assert.fail('unexpected HEAD'));
+  const args = [origin + '/guide/0', '--fail-on', 'warn'];
+  const skip = await run(t, origin, args);
+  assert.equal(skip.code, 0, skip.stderr);
+  assert.deepEqual(JSON.parse(skip.read('qai-crawl.json')).findings, []);
+  const check = await run(t, origin, [...args, '--check-external']);
+  assert.equal(check.code, 1, check.stderr);
+  const { findings } = JSON.parse(check.read('qai-crawl.json'));
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].severity, 'warn');
+  assert.equal(findings[0].target, other + '/private');
+  assert.equal(hits, 0);
+});
+
+test('a hanging HEAD hits the overall deadline even with --fail-on never', async (t) => {
+  const requests = [];
+  const origin = await linkedPages(t, ['/hang'], (req) => requests.push(req.url));
+  const result = await run(t, origin, [
+    origin + '/guide/0',
+    '--timeout',
+    '1s',
+    '--fail-on',
+    'never',
+  ]);
+  assert.deepEqual(requests, ['/hang']);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /--timeout/);
+  assert.equal(result.read('summary.md'), 'Earlier step\n');
+});
+
 test('invalid batch evidence is a tool error even when findings cannot fail CI', async (t) => {
   const key = randomUUID();
   for (const scenario of ['missing job id', 'unidentified document', 'invalid status']) {

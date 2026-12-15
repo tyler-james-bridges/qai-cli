@@ -37,6 +37,13 @@ export interface Context {
 
 export type Check = (page: Page, ctx: Context) => Finding[];
 
+export interface Comparison {
+  added: Finding[];
+  unchanged: number;
+  resolved: Finding[];
+  unverified: number;
+}
+
 export interface CrawlResult {
   pages: Page[];
   errors: number;
@@ -44,6 +51,7 @@ export interface CrawlResult {
   durationMs: number;
   findings: Finding[];
   sharedBrokenLinks: { target: string; affectedPages: number }[];
+  comparison?: Comparison;
 }
 
 export function findingsFor({ url }: Page, check: Exclude<Finding['check'], 'broken-links'>) {

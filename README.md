@@ -1,10 +1,12 @@
 # qai
 
-Evidence-based QA checks from your terminal. The default path fetches a URL, records what came back, and grades it. No API key.
+Find what a PR broke on pages you didn't touch. QAI uses Firecrawl to compare a preview with a trusted deployment, group broken links by destination and flag pages the preview missed. `qai check` still works on a single URL without an API key.
 
 [![npm version](https://img.shields.io/npm/v/qai-cli)](https://www.npmjs.com/package/qai-cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Lint](https://github.com/tyler-james-bridges/qai-cli/actions/workflows/lint.yml/badge.svg)](https://github.com/tyler-james-bridges/qai-cli/actions/workflows/lint.yml)
+
+[Review a preview with Firecrawl](docs/firecrawl-preview.md) · [See the five-page hosted run](https://github.com/tyler-james-bridges/qai-cli/actions/runs/49661921180/job/152962561705) · [Add the GitHub Action](#github-action-for-previews)
 
 ## Try the 100-page demo without a key
 
@@ -25,7 +27,9 @@ The CLI tests 100 guides against a local Firecrawl v2 fixture. Open the reports 
 | `before.html` | One 404 on `/pricing` causes 100 new findings | `1` |
 | `after.html` | Restoring `/pricing` resolves all 100 findings | `0` |
 
-The demo succeeds only when all three results match. The loopback URLs describe the test run. To replay it, run `npm run demo:crawl` again.
+The demo succeeds only when all three results match. It sends one HEAD request to the shared destination per audit. Run `npm run demo:crawl` again to replay it.
+
+![QAI groups 100 new findings under one shared destination, /pricing, with the source pages and HTTP 404 evidence.](docs/crawl-preview.png)
 
 ## Install
 

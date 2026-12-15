@@ -21,11 +21,30 @@ function report(pages, checkExternal = true) {
 }
 
 function compare(before, after) {
-  return compareBaseline(after, parseBaseline(json(before)));
+  const { coverage, ...findings } = compareBaseline(after, parseBaseline(json(before)));
+  assert.equal(coverage.total, before.pages.length);
+  const missing = coverage.gaps.reduce((n, gap) => n + gap.count, 0);
+  assert.equal(coverage.checked + missing, coverage.total);
+  return findings;
 }
 
 const old = 'https://release.test';
 const next = 'http://preview.test:8080';
+
+test('coverage separates observed HTTP errors from missing, failed and ambiguous evidence', () => {
+  const routes = ['/a', '/b', '/c', '/d?token=x', '/d?token=y'];
+  const baseline = parseBaseline(json(report(routes.map((path) => page(old + path)))));
+  const current = report([page(next + '/a', {status:404}), page(next + '/b', {status:null}),
+    page(next + '/d?token=x'), page(next + '/d?token=y'), page(next + '/extra')]);
+  assert.deepEqual(compareBaseline(current, baseline).coverage, {
+    checked: 1, total: 5, required: false,
+    gaps: [
+      { path: '/b', reason: 'fetch failed', count: 1 },
+      { path: '/c', reason: 'not crawled', count: 1 },
+      { path: '/d?token=[REDACTED]', reason: 'ambiguous', count: 2 },
+    ],
+  });
+});
 
 test('match deployment paths and queries, keeping external hosts and destination queries', () => {
   function run(origin, host, query) {

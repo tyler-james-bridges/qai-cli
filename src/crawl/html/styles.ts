@@ -39,6 +39,12 @@ header { min-height: 76px; border-bottom: 1px solid var(--rule) }
 h1 { font-size: clamp(32px,4vw,48px); line-height: 1.1; letter-spacing: -.032em;
   margin: 0 0 25px; font-weight: 610; text-wrap: balance }
 .notice { padding: 10px 14px; background: #fff5db; color: #723e00; font-size: 14px }
+.gaps { margin: 18px 0; padding: 16px 20px; border-radius: 10px; line-height: 1.5 }
+.gaps ul { margin: 10px 0; padding: 0; max-height: 12rem; overflow: auto }
+.gaps li { display: flex; gap: 12px; justify-content: space-between; padding: 6px 0; border-top: 1px solid #e9d5a7 }
+.gaps code { overflow-wrap: anywhere }
+.gaps li span { flex: none }
+.coverage-ok { font-size: 14px; margin: 12px 0; color: var(--muted) }
 .bar { min-height: 48px; border-bottom: 1px solid var(--rule); margin-bottom: 22px }
 .bar > span { font-size: 13px; color: var(--muted) }
 .bar > span b { font-weight: 500; color: var(--ink) }

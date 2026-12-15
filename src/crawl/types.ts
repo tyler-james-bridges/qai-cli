@@ -37,7 +37,15 @@ export interface Context {
 
 export type Check = (page: Page, ctx: Context) => Finding[];
 
+export interface BaselineCoverage {
+  total: number;
+  checked: number;
+  required: boolean;
+  gaps: { path: string; count: number; reason: 'not crawled' | 'fetch failed' | 'ambiguous' }[];
+}
+
 export interface Comparison {
+  coverage: BaselineCoverage;
   added: Finding[];
   unchanged: number;
   resolved: Finding[];

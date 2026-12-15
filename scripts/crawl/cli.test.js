@@ -325,6 +325,49 @@ test('gate the preview on new issues, then verify the fix without hiding old err
   assert.match(regression.read('summary.md'), /3 new/);
 });
 
+test('a missing clean baseline path is visible even if another page replaces it', async (t) => {
+  const origin = await linkedPages(t, [], () => assert.fail('unexpected HEAD'), 2);
+  const baseline = JSON.stringify({
+    pages: [{ url: 'https://main.test/guide/0' }, { url: 'https://main.test/bag?token=DEMO' }],
+    findings: [],
+  });
+  const args = [origin + '/guide/0', '--baseline', 'base.json', '--html', 'review.html'];
+  const partial = await run(t, origin, args, undefined, baseline);
+  assert.equal(partial.code, 0, partial.stderr);
+  assert.match(partial.stdout, /PARTIAL/);
+  const strict = await run(t, origin, [...args, '--require-coverage'], undefined, baseline);
+  assert.equal(strict.code, 1, strict.stderr);
+  assert.match(strict.stdout, /BLOCKED/);
+  const data = JSON.parse(strict.read('qai-crawl.json'));
+  assert.deepEqual(data.comparison.coverage, {
+    checked: 1,
+    total: 2,
+    required: true,
+    gaps: [{ path: '/bag?token=[REDACTED]', reason: 'not crawled', count: 1 }],
+  });
+  assert.equal(data.errors, 0);
+  assert.equal(data.comparison.unverified, 0);
+  for (const output of [
+    strict.stdout,
+    strict.read('summary.md'),
+    strict.read('review.html'),
+    strict.read('qai-crawl-report.md'),
+  ]) {
+    assert.match(output, /1 of 2 baseline pages/);
+    assert.match(output, /\/bag/);
+    assert.doesNotMatch(output, /DEMO/);
+  }
+  const observe = await run(
+    t,
+    origin,
+    [...args, '--require-coverage', '--fail-on', 'never'],
+    undefined,
+    baseline,
+  );
+  assert.equal(observe.code, 0, observe.stderr);
+  assert.match(observe.stdout, /REPORT ONLY/);
+});
+
 test('reject an invalid baseline or conflicting report paths before spending credits', async (t) => {
   let calls = 0;
   const origin = await fixture(t, (req, res) => {
@@ -334,6 +377,7 @@ test('reject an invalid baseline or conflicting report paths before spending cre
   });
   for (const flags of [
     ['--baseline', 'base.json'],
+    ['--require-coverage'],
     ['--html', 'qai-crawl.json'],
     ['--baseline', './qai-crawl.json'],
     ['--report', './summary.md'],

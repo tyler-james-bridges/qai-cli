@@ -38,7 +38,7 @@ export async function runCrawl(args: string[]) {
     // Compare the same redacted representation that a previous run wrote to disk.
     const published: CrawlResult = JSON.parse(json(result, clean));
     if (baseline) {
-      const delta = compareBaseline(published, baseline);
+      const delta = compareBaseline(published, baseline, options.requireCoverage);
       // A baseline can come from another workflow. Treat even its resolved URLs as untrusted.
       delta.resolved = delta.resolved.map((f) => {
         const safe = { ...f, url: clean(f.url), message: clean(f.message) };

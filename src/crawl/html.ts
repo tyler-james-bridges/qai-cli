@@ -113,6 +113,7 @@ function sections({ findings, comparison }: CrawlResult) {
 
 function headline(result: CrawlResult, groups: Group[]) {
   const items = result.comparison?.added ?? result.findings;
+  if (!items.length && result.comparison?.coverage?.gaps.length) return 'Incomplete page coverage';
   if (!items.length) return result.comparison ? 'No new findings' : 'No findings in this crawl';
   const findings = count(items.length, result.comparison ? 'new finding' : 'finding');
   if (
@@ -213,18 +214,42 @@ function coverage(pages: CrawlResult['pages'], origin?: string) {
   </ul></details>`;
 }
 
+function coverageNotice({ comparison }: CrawlResult) {
+  const coverage = comparison?.coverage;
+  if (!coverage) return '';
+  const { checked, total, gaps } = coverage;
+  const label = `${checked} of ${total} baseline ${total === 1 ? 'page' : 'pages'} checked`;
+  if (!gaps.length) return `<p class="coverage-ok">${label}</p>`;
+  const rows = gaps.map(
+    ({ path, reason, count }) =>
+      `<li><code>${escape(path)}</code><span>${reason}${count > 1 ? ` (${count} pages)` : ''}</span></li>`,
+  );
+  return `<aside class="notice gaps">
+    <strong>${label}</strong>
+    <ul>${rows.join('')}</ul>
+    Check discovery, path filters and the crawl limit before comparing again.
+  </aside>`;
+}
+
 const hash = (text: string) => createHash('sha256').update(text).digest('base64');
 
 export function html(result: CrawlResult, failOn: FailOn): string {
   const { comparison, pages, errors, warnings, durationMs } = result;
   const origin = pages[0] && httpUrl(pages[0].url)?.origin;
   const blocked = exitCode(result, failOn);
-  const verdict = blocked ? 'Blocked' : failOn === 'never' ? 'Report only' : 'Passed';
-  const state = blocked ? 'error' : failOn === 'never' ? 'info' : 'pass';
+  const partial = comparison?.coverage?.gaps.length;
+  const verdict = blocked
+    ? 'Blocked'
+    : failOn === 'never'
+      ? 'Report only'
+      : partial
+        ? 'Partial'
+        : 'Passed';
+  const state = blocked ? 'error' : failOn === 'never' ? 'info' : partial ? 'warn' : 'pass';
   const policy =
     failOn === 'never'
       ? 'Findings do not block this run'
-      : `Fail on ${comparison ? 'new ' : ''}errors${failOn === 'warn' ? ' or warnings' : ''}`;
+      : `Fail on ${comparison ? 'new ' : ''}errors${failOn === 'warn' ? ' or warnings' : ''}${comparison?.coverage?.required ? ' · Full coverage required' : ''}`;
   const titles = new Map<string, string>();
   for (const { url, title } of pages) titles.set(url, titles.has(url) ? '' : title);
   const views = sections(result).map((view) => ({
@@ -266,6 +291,7 @@ export function html(result: CrawlResult, failOn: FailOn): string {
 <main>
   <div class="verdict ${state}"><b class="signal">${icon(state)}</b><strong>${verdict}</strong><span>${policy}</span></div>
   <h1>${heading}</h1>
+  ${coverageNotice(result)}
   ${comparison?.unverified ? `<p class="notice">${count(comparison.unverified, 'unverified baseline finding')}. Check crawl coverage before treating ${comparison.unverified === 1 ? 'it' : 'them'} as fixed.</p>` : ''}
   <div class="bar">
     ${

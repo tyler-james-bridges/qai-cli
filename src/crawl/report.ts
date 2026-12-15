@@ -45,6 +45,8 @@ export function audit(
 
 export function exitCode(result: CrawlResult, failOn: FailOn) {
   if (failOn === 'never') return 0;
+  const coverage = result.comparison?.coverage;
+  if (coverage?.required && coverage.gaps.length) return 1;
   const candidates = result.comparison?.added ?? result.findings;
   return candidates.some((f) => f.severity === 'error' || failOn === 'warn') ? 1 : 0;
 }
@@ -62,8 +64,11 @@ export function json(
   );
 }
 
-export function changes({ added, unchanged, resolved, unverified }: Comparison) {
-  return `${added.length} new · ${unchanged} existing · ${resolved.length} resolved · ${unverified} unverified`;
+export function changes({ added, unchanged, resolved, unverified, coverage }: Comparison) {
+  const findings = `${added.length} new · ${unchanged} existing · ${resolved.length} resolved · ${unverified} unverified`;
+  return coverage
+    ? `${findings} · ${coverage.checked} of ${coverage.total} baseline ${coverage.total === 1 ? 'page' : 'pages'} checked`
+    : findings;
 }
 
 export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
@@ -75,8 +80,17 @@ export function markdown(result: CrawlResult, clean = (value: string) => value) 
   const code = (value: string) => '`' + clean(value).replace(/[`|\r\n]/g, encodeURIComponent) + '`';
   const lines = ['# QAI crawl', '', summary(result), ''];
   if (result.comparison) {
-    const { added, unverified } = result.comparison;
+    const { added, unverified, coverage } = result.comparison;
     lines.push(`**Since baseline** · ${changes(result.comparison)}`, '');
+    if (coverage?.gaps.length) {
+      lines.push('## Coverage gaps', '');
+      if (coverage.required) lines.push('Full baseline coverage required.', '');
+      lines.push('Check the map, filters and crawl limit, then rerun.', '');
+      for (const { path, reason, count } of coverage.gaps) {
+        lines.push(`- ${code(path)} · ${reason}${count > 1 ? ` (${count} baseline pages)` : ''}`);
+      }
+      lines.push('');
+    }
     if (unverified)
       lines.push('Some prior findings could not be retested. Check page coverage.', '');
     if (added.length) {

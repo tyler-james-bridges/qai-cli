@@ -63,6 +63,7 @@ export function parseOptions(args: string[]) {
       json: string,
       html: string,
       baseline: string,
+      'require-coverage': { type: 'boolean' },
       timeout: string,
       'budget-ms': string,
       'check-external': { type: 'boolean' },
@@ -79,6 +80,10 @@ export function parseOptions(args: string[]) {
   const report = values.report ?? 'qai-crawl-report.md';
   const json = values.json ?? 'qai-crawl.json';
   const { html, baseline } = values;
+  const requireCoverage = values['require-coverage'] ?? false;
+  if (requireCoverage && !baseline) {
+    throw new CrawlError('Use --require-coverage with --baseline <path>.');
+  }
   const files = [report, json, html, baseline, process.env.GITHUB_STEP_SUMMARY || undefined].filter(
     (file) => file !== undefined,
   );
@@ -98,6 +103,7 @@ export function parseOptions(args: string[]) {
     json,
     html,
     baseline,
+    requireCoverage,
     timeoutMs: timeout(values.timeout ?? '120s'),
     budgetMs: integer('budget-ms', values['budget-ms'] ?? '3000'),
     checkExternal: values['check-external'] ?? false,

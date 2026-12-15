@@ -1,6 +1,6 @@
 import { CrawlError, httpUrl } from './options';
 import { reportRedactor } from './redact';
-import type { Comparison, CrawlResult, Finding, Page } from './types';
+import type { BaselineCoverage, Comparison, CrawlResult, Finding, Page } from './types';
 
 export interface Baseline {
   pageCounts: Map<string, number>;
@@ -142,18 +142,35 @@ function retested(finding: Finding, page: Page, fullCoverage: boolean) {
   return true;
 }
 
-export function compareBaseline(current: CrawlResult, baseline: Baseline): Comparison {
+export function compareBaseline(
+  current: CrawlResult,
+  baseline: Baseline,
+  requireCoverage = false,
+): Comparison {
   // Hidden query values can collapse multiple different pages onto one identity.
-  const pages = new Map<string, { count: number; verified?: Page }>();
+  const pages = new Map<string, { count: number; page: Page }>();
   for (const page of current.pages) {
     const key = path(new URL(page.url));
     const count = (pages.get(key)?.count ?? 0) + 1;
-    const ok = page.status !== null && page.status >= 200 && page.status < 300;
-    pages.set(key, { count, verified: count === 1 && ok ? page : undefined });
+    pages.set(key, { count, page });
   }
-  const fullCoverage = [...baseline.pageCounts].every(
-    ([key, count]) => count === 1 && pages.get(key)?.verified,
-  );
+  // An HTTP error is an observation, but cannot prove an old content issue was fixed.
+  const coverage: BaselineCoverage = { checked: 0, total: 0, required: requireCoverage, gaps: [] };
+  const verified = new Map<string, Page>();
+  for (const [path, count] of baseline.pageCounts) {
+    coverage.total += count;
+    const match = pages.get(path);
+    if (!match) coverage.gaps.push({ path, count, reason: 'not crawled' });
+    else if (count !== 1 || match.count !== 1)
+      coverage.gaps.push({ path, count, reason: 'ambiguous' });
+    else if (match.page.status === null)
+      coverage.gaps.push({ path, count, reason: 'fetch failed' });
+    else {
+      coverage.checked++;
+      if (match.page.status >= 200 && match.page.status < 300) verified.set(path, match.page);
+    }
+  }
+  const fullCoverage = verified.size === coverage.total;
   let unverified = 0;
   const prior = new Map<string, { warn: Finding[]; error: Finding[] }>();
   for (const finding of baseline.findings) {
@@ -177,10 +194,16 @@ export function compareBaseline(current: CrawlResult, baseline: Baseline): Compa
   const resolved: Finding[] = [];
   for (const matches of prior.values()) {
     for (const finding of [...matches.warn, ...matches.error]) {
-      const page = pages.get(path(new URL(finding.url)))?.verified;
+      const page = verified.get(path(new URL(finding.url)));
       if (page && retested(finding, page, fullCoverage)) resolved.push(finding);
       else unverified++;
     }
   }
-  return { added, unchanged: current.findings.length - added.length, resolved, unverified };
+  return {
+    added,
+    unchanged: current.findings.length - added.length,
+    resolved,
+    unverified,
+    coverage,
+  };
 }

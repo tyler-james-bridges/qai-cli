@@ -74,6 +74,7 @@ Crawl options:
   --json <path>               JSON (default qai-crawl.json)
   --html <path>               Write an interactive, offline audit report
   --baseline <path>           Compare with a prior JSON report; gate only new findings
+  --require-coverage          Also fail if a baseline page could not be checked
   --timeout <duration>        Overall deadline (default 120s)
   --budget-ms <n>             Crawl-time response budget (default 3000)
   Exit 0 below threshold, 1 for findings at threshold, 2 for tool errors.

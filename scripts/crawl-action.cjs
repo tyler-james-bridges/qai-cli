@@ -89,8 +89,10 @@ function renderComment(report, { status, failOn = 'error', headSha, commitUrl, a
   } else {
     const { comparison, findings, pages, errors, warnings } = report;
     const origin = address(pages[0].url)?.origin;
+    const coverage = comparison?.coverage;
+    const partial = coverage?.gaps.length;
     const title = status === 1 ? 'Site check failed' :
-      failOn === 'never' ? 'Report only' : 'Site check passed';
+      failOn === 'never' ? 'Report only' : partial ? 'Partial coverage' : 'Site check passed';
     const scope = comparison ? 'new findings' : 'all findings';
     const threshold = failOn === 'never' ? 'Threshold disabled' :
       `Fail on ${failOn === 'warn' ? 'warnings or errors' : 'errors'} (${scope})`;
@@ -110,6 +112,17 @@ function renderComment(report, { status, failOn = 'error', headSha, commitUrl, a
     }
 
     const unavailable = pages.filter((page) => page.status === null).length;
+    if (partial) {
+      const policy = coverage.required && failOn !== 'never' ? ' · Full coverage required' : '';
+      const noun = coverage.total === 1 ? 'page' : 'pages';
+      lines.push('', `**${coverage.checked} of ${coverage.total} baseline ${noun} checked**${policy}`);
+      for (const gap of coverage.gaps.slice(0, 3)) {
+        lines.push(`- ${code(gap.path)} · ${gap.reason}`);
+      }
+      if (partial > 3) lines.push(`- ${partial - 3} more paths in the report`);
+    } else if (coverage) {
+      lines.push('', `All ${coverage.total} baseline ${coverage.total === 1 ? 'page' : 'pages'} checked.`);
+    }
     if (unavailable) lines.push('', `QAI could not fetch ${unavailable} of ${pages.length} pages.`);
     const groups = groupsFor(comparison?.added ?? findings);
     if (groups.length) {
@@ -124,6 +137,8 @@ function renderComment(report, { status, failOn = 'error', headSha, commitUrl, a
       }
       if (groups.length > 4) lines.push('', `Showing 4 of ${groups.length} grouped findings.`);
       lines.push('', `**Next step**  \n${nextStep(groups[0])}`);
+    } else if (partial) {
+      lines.push('', 'Check the map, filters and page limit before rerunning the comparison.');
     } else if (comparison?.unverified) {
       lines.push('', 'Rerun QAI with the same page coverage to verify the remaining findings.');
     } else if (comparison?.unchanged) {

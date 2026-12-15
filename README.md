@@ -28,10 +28,10 @@ Compare a pull request with the last good deploy. The check fails for new findin
 qai crawl "$PRODUCTION_URL" --json main.json --report main.md --fail-on never
 
 # Review only regressions on the preview.
-qai crawl "$PREVIEW_URL" --baseline main.json --html review.html
+qai crawl "$PREVIEW_URL" --baseline main.json --require-coverage --html review.html
 ```
 
-Open `review.html` locally. A link shared across pages can cause many errors. Start with the destination and use its source pages to reproduce the problem. A page outside the new crawl's coverage does not count as fixed.
+Open `review.html` locally. A link shared across pages can cause many errors. Start with the destination and use its source pages to reproduce the problem. If the preview skips a page, QAI names it. `--require-coverage` blocks the check until every baseline page has an HTTP result.
 
 [Try the keyless demo](#try-the-100-page-demo-without-a-key) or [add the check to a PR](#github-action-for-previews).
 
@@ -91,6 +91,7 @@ Open `qai-crawl-report.md` for the failing pages and findings. `qai-crawl.json` 
 | `--json <path>` | `qai-crawl.json` | JSON destination |
 | `--html <path>` | Off | Standalone interactive report |
 | `--baseline <path>` | Off | Earlier JSON report. Apply `--fail-on` only to new findings |
+| `--require-coverage` | Off | With `--baseline`, also fail for missed, unavailable or ambiguous pages |
 | `--timeout <duration>` | `120s` | Total deadline in `ms`, `s` or `m` |
 | `--budget-ms <n>` | `3000` | Response time budget per page |
 
@@ -116,7 +117,7 @@ Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview 
     fail-on: error
 ```
 
-The action uploads HTML, Markdown and JSON and writes the step summary before applying the threshold. Optional inputs: `baseline`, `limit`, `include`, `exclude`, `fail-on` and `comment`. To gate only new findings, supply the workspace path to a trusted baseline JSON file. Set `comment: true` and grant `pull-requests: write` to update one comment on `pull_request`. The outputs `errors` and `warnings` count all current findings. `report-path` points to Markdown.
+The action uploads HTML, Markdown and JSON and writes the step summary before applying the threshold. Optional inputs: `baseline`, `require-coverage`, `limit`, `include`, `exclude`, `fail-on` and `comment`. To gate only new findings, supply the workspace path to a trusted baseline JSON file. Add `require-coverage: true` to block incomplete comparisons. Set `comment: true` and grant `pull-requests: write` to update one comment on `pull_request`. The outputs `errors` and `warnings` count all current findings. `report-path` points to Markdown.
 
 ## Replay a verification contract
 

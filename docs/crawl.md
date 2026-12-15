@@ -31,6 +31,14 @@ Comparison matches page paths and query strings across deployment origins. It di
 
 To confirm repairs, compare the next build to the failed run's JSON. To decide whether to merge, compare it again to the trusted production baseline. Keep the baseline up to date after successful deployments.
 
+### Require the same pages on every deploy
+
+A preview can pass every check on the pages it discovers while missing a page like `/bag`. Add `--require-coverage` to a baseline comparison to fail that run with exit `1`, or set `require-coverage: true` in the action. Both require a baseline. `--fail-on never` still writes the evidence and exits `0` for an incomplete comparison.
+
+Without the flag, QAI labels incomplete coverage `PARTIAL` when no new finding blocks the run. `comparison.coverage` records `checked`, `total`, `required` and `gaps`. Each gap names the redacted path and its reason: not crawled, fetch failed, or ambiguous after redaction. A new route cannot compensate for a missing one. An observed 404 counts as checked and is evaluated by the HTTP status check. A HEAD request to a destination does not count as a page audit.
+
+Review filters, map results and `--limit` before rerunning. This option does not fetch extra URLs or guarantee that the original baseline found every page. A coverage failure can have zero page errors. Use the process exit code or action outcome as the gate.
+
 ## Interpret findings
 
 When multiple pages link to the same broken destination, the report lists that destination first under **Shared broken links**. Start with the destination affecting the most pages. JSON exposes the same list as `sharedBrokenLinks`, with `target` and `affectedPages`. The full findings still count every affected source page.

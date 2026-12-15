@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        page: [clean, broken]
+        page: [clean, broken, coverage]
     steps:
       - uses: actions/checkout@v4
       - name: Serve local site and Firecrawl v2 adapter
@@ -28,11 +28,13 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:4173/clean -o /dev/null
       - uses: ./
         id: crawl
-        continue-on-error: ${{ matrix.page == 'broken' && !inputs.demonstrate_failure }}
+        continue-on-error: ${{ matrix.page == 'coverage' || (matrix.page == 'broken' && !inputs.demonstrate_failure) }}
         env:
           FIRECRAWL_API_URL: http://127.0.0.1:4173
         with:
-          url: http://127.0.0.1:4173/${{ matrix.page }}
+          url: http://127.0.0.1:4173/${{ matrix.page == 'coverage' && 'clean' || matrix.page }}
+          baseline: ${{ matrix.page == 'coverage' && 'scripts/crawl/fixtures/coverage.json' || '' }}
+          require-coverage: ${{ matrix.page == 'coverage' }}
           firecrawl-api-key: local-fixture-only
       - name: Assert audit outcome, report and counts
         env:
@@ -47,6 +49,10 @@ jobs:
           if [[ "$PAGE" == 'broken' ]]; then
             test "$OUTCOME:$ERRORS:$WARNINGS" = 'failure:3:4'
             grep -F 'missing: HTTP 404' "$REPORT"
+          elif [[ "$PAGE" == 'coverage' ]]; then
+            test "$OUTCOME:$ERRORS:$WARNINGS" = 'failure:0:0'
+            grep -F '1 of 2 baseline pages checked' "$REPORT"
+            grep -F '`/bag` · not crawled' "$REPORT"
           else
             test "$OUTCOME:$ERRORS:$WARNINGS" = 'success:0:0'
             grep -F 'No findings.' "$REPORT"

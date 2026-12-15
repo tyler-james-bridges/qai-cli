@@ -71,6 +71,21 @@ test('report scope follows the CLI comparison and status, including partial cove
   assert.match(renderComment(null, { status: 2 }), /Audit incomplete/);
 });
 
+test('partial baseline coverage names the omitted route and explains the gate', () => {
+  const coverage = { checked: 3, total: 4, required: false,
+    gaps: [{ path: '/bag', count: 1, reason: 'not crawled' }] };
+  const preview = { ...clean, comparison: { ...comparison, coverage } };
+  const partial = renderComment(preview, { status: 0 });
+  assert.match(partial, /Partial coverage/);
+  assert.doesNotMatch(partial, /Site check passed/);
+  coverage.required = true;
+  const blocked = renderComment(preview, { status: 1 });
+  assert.match(blocked, /Site check failed/);
+  assert.match(blocked, /3 of 4 baseline pages/);
+  assert.match(blocked, /`\/bag`/);
+  assert.match(blocked, /coverage required/i);
+});
+
 test('untrusted data cannot create markup, mentions, new rows, links or an unbounded comment', () => {
   const attack = '`|\n## @org/team <img> \\ \u202e' + 'a'.repeat(5000);
   const findings = Array.from({ length: 100 }, (_, i) => ({
@@ -176,12 +191,14 @@ test('action resolves the baseline before cd, uploads all reports and preserves 
       env: {
         PATH: process.env.PATH, GITHUB_WORKSPACE: workspace, GITHUB_ACTION_PATH: dir,
         GITHUB_OUTPUT: output, RUNNER_TEMP: dir, BASELINE: baseline, EXIT: String(status),
+        REQUIRE_COVERAGE: baseline ? 'true' : 'false',
         LIMIT: '4', FAIL_ON: 'warn', URL: url,
       },
     });
   }
   assert.equal(inputs.baseline.required, false);
   assert.equal(audit.env.BASELINE, '${{ inputs.baseline }}');
+  assert.equal(audit.env.REQUIRE_COVERAGE, '${{ inputs.require-coverage }}');
   const upload = runs.steps.find((step) => step.id === 'reports');
   assert.deepEqual(upload.with.path.trim().split('\n'), [
     '${{ steps.audit.outputs.report-path }}', '${{ steps.audit.outputs.json }}',
@@ -203,7 +220,7 @@ test('action resolves the baseline before cd, uploads all reports and preserves 
     const args = JSON.parse(fs.readFileSync(join(dir, data.artifact, 'args.json'), 'utf8'));
     assert.deepEqual(args, [
       'crawl', '--limit=4', '--fail-on=warn', '--include=', '--exclude=', '--html', 'qai-crawl.html',
-      ...(status ? ['--baseline', join(workspace, file)] : []), '--', url,
+      ...(status ? ['--baseline', join(workspace, file), '--require-coverage'] : []), '--', url,
     ]);
     const gate = runs.steps.at(-1);
     assert.equal(gate.env.STATUS, '${{ steps.audit.outputs.status }}');

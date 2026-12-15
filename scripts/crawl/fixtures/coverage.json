@@ -1,0 +1,9 @@
+{
+  "pages": [
+    { "url": "https://baseline.test/clean", "status": 200 },
+    { "url": "https://baseline.test/bag", "status": 200 }
+  ],
+  "errors": 0,
+  "warnings": 0,
+  "findings": []
+}

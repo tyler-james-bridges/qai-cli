@@ -25,6 +25,9 @@ inputs:
   baseline:
     description: Workspace-relative path to a previous qai-crawl.json. Only new findings can fail the check.
     required: false
+  require-coverage:
+    description: Fail if any baseline page could not be checked. Requires baseline.
+    default: 'false'
   comment:
     description: Update a single report comment on pull requests
     default: 'false'
@@ -63,12 +66,18 @@ runs:
         INCLUDE: ${{ inputs.include }}
         EXCLUDE: ${{ inputs.exclude }}
         BASELINE: ${{ inputs.baseline }}
+        REQUIRE_COVERAGE: ${{ inputs.require-coverage }}
       run: |
         baseline=()
         if [[ -n "$BASELINE" ]]; then
           file=$(node "$GITHUB_ACTION_PATH/scripts/crawl-action.cjs")
           baseline=(--baseline "$file")
         fi
+        case "$REQUIRE_COVERAGE" in
+          true) baseline+=(--require-coverage) ;;
+          false|'') ;;
+          *) echo 'Set require-coverage to true or false.' >&2; exit 2 ;;
+        esac
         dir=$(mktemp -d "$RUNNER_TEMP/qai-crawl.XXXXXXXX")
         cd "$dir"
         status=0

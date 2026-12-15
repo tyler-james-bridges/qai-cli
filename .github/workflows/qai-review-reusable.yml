@@ -48,8 +48,11 @@ jobs:
       # Install from main, not the PR head and not the npm package.
       # qai-version is still accepted so existing callers keep validating.
       - name: Install qai-cli
+        working-directory: ${{ runner.temp }}
         run: |
-          npm install -g github:tyler-james-bridges/qai-cli#main
+          git clone --depth 1 --branch main https://github.com/tyler-james-bridges/qai-cli.git qai-reviewer
+          npm ci --include=dev --no-audit --no-fund --prefix ./qai-reviewer
+          npm install -g --ignore-scripts ./qai-reviewer
           qai --version
 
       - name: Run QAI Review

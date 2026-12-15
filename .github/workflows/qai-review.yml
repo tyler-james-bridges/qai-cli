@@ -28,11 +28,11 @@ jobs:
         with:
           node-version: 20
 
-      # Install from main, not the PR head and not the npm package.
-      # A pull request must not be able to change the reviewer that runs with secrets.
+      # Build the trusted base with its locked compiler before checking out PR files.
       - name: Install qai-cli
         run: |
-          npm install -g github:tyler-james-bridges/qai-cli#main
+          npm ci --include=dev --no-audit --no-fund
+          npm install -g --ignore-scripts .
           qai --version
 
       # Read head files as data only. Never resolve scripts or dependencies from this directory.

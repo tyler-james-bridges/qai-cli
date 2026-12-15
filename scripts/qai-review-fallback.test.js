@@ -155,11 +155,20 @@ test('real qai risk without a key is not posted as a score', () => {
   }
 });
 
-test('review workflows run the fallback from the main install, not the checkout', () => {
+test('review and fallback install from trusted sources before receiving provider keys', () => {
   const root = path.join(__dirname, '..', '.github', 'workflows');
   for (const name of ['qai-review.yml', 'qai-review-reusable.yml']) {
     const yaml = fs.readFileSync(path.join(root, name), 'utf8');
-    assert.match(yaml, /npm install -g github:tyler-james-bridges\/qai-cli#main/);
+    const setup = yaml.split('- name: Run QAI Review')[0];
+    assert.doesNotMatch(setup, /npm install -g github:/);
+    assert.match(setup, /npm ci --include=dev/);
+    if (name === 'qai-review.yml') {
+      assert.match(setup, /ref: \$\{\{ github.event.pull_request.base.sha \}\}/);
+      assert.ok(setup.indexOf('npm ci') < setup.indexOf('github.event.pull_request.head.sha'));
+    } else {
+      assert.match(setup, /--branch main https:\/\/github.com\/tyler-james-bridges\/qai-cli.git/);
+      assert.match(setup, /working-directory: \$\{\{ runner.temp \}\}/);
+    }
     assert.match(yaml, /issues: write/);
     assert.match(yaml, /npm root -g/);
     assert.match(yaml, /qai-cli\/scripts\/qai-review-fallback\.js/);

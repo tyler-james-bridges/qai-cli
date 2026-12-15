@@ -19,6 +19,22 @@ npm ci
 node src/index.js check https://canary.0x402.sh/api/health
 ```
 
+## What did this preview break?
+
+Compare a pull request with the last good deploy. The check fails for new findings at your threshold. It keeps existing issues in the report so the team can address them separately.
+
+```bash
+# Save evidence from the trusted deploy. Set FIRECRAWL_API_KEY first.
+qai crawl "$PRODUCTION_URL" --json main.json --report main.md --fail-on never
+
+# Review only regressions on the preview.
+qai crawl "$PREVIEW_URL" --baseline main.json --html review.html
+```
+
+Open `review.html` locally. A link shared across pages can cause many errors. Start with the destination and use its source pages to reproduce the problem. A page outside the new crawl's coverage does not count as fixed.
+
+[Try the keyless demo](#try-the-100-page-demo-without-a-key) or [add the check to a PR](#github-action-for-previews).
+
 ## Check a live URL
 
 `qai check` GETs the URL. If you pass a site root, it also GETs `/api/health`. It records status, content-type, and a body snippet, then applies a built-in health contract.
@@ -50,7 +66,7 @@ npm ci
 npm run demo:crawl
 ```
 
-One broken pricing link affects 100 guides. The demo runs the real CLI against a local Firecrawl v2 fixture, counts HEAD requests and prints the report directory. It checks that the first audit exits `1` and the next exits `0` after the destination starts returning 200. It needs no API credits. The demo itself succeeds only if both results match.
+One broken pricing link affects 100 guides. The demo runs the real CLI against a local Firecrawl v2 fixture, counts HEAD requests and prints the report directory. Open `before.html` and `after.html` there. The demo verifies that one fix clears all 100 findings. The first audit exits `1` and the second exits `0`. It needs no API credits.
 
 ### Run a live audit
 
@@ -73,6 +89,8 @@ Open `qai-crawl-report.md` for the failing pages and findings. `qai-crawl.json` 
 | `--fail-on <level>` | `error` | `error`, `warn` (includes errors), or `never` |
 | `--report <path>` | `qai-crawl-report.md` | Markdown destination |
 | `--json <path>` | `qai-crawl.json` | JSON destination |
+| `--html <path>` | Off | Standalone interactive report |
+| `--baseline <path>` | Off | Earlier JSON report. Apply `--fail-on` only to new findings |
 | `--timeout <duration>` | `120s` | Total deadline in `ms`, `s` or `m` |
 | `--budget-ms <n>` | `3000` | Response time budget per page |
 
@@ -98,7 +116,7 @@ Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview 
     fail-on: error
 ```
 
-The action uploads both reports and writes the step summary before applying the threshold. Optional inputs: `limit`, `include`, `exclude`, `fail-on` and `comment`. Set `comment: true` and grant `pull-requests: write` to update one comment on `pull_request`. The outputs are `report-path`, `errors` and `warnings`.
+The action uploads HTML, Markdown and JSON and writes the step summary before applying the threshold. Optional inputs: `baseline`, `limit`, `include`, `exclude`, `fail-on` and `comment`. To gate only new findings, supply the workspace path to a trusted baseline JSON file. Set `comment: true` and grant `pull-requests: write` to update one comment on `pull_request`. The outputs `errors` and `warnings` count all current findings. `report-path` points to Markdown.
 
 ## Replay a verification contract
 

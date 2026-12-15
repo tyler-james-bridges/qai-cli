@@ -2,6 +2,7 @@
 
 ## 3.4.0 (unreleased)
 
+- Compare previews with a prior audit using `--baseline`. Review new findings in the terminal, the PR comment, or an offline `--html` report.
 - Add `qai crawl` for Firecrawl v2 site audits, markdown and JSON reports, and configurable CI failure thresholds.
 - Publish audit reports as GitHub Actions artifacts and step summaries. Optionally update a single PR comment.
 - Move the previous AI scan action to `tyler-james-bridges/qai-cli/scan`. The root action now requires `url` and `firecrawl-api-key`.

@@ -14,6 +14,23 @@ qai crawl https://preview.example.org --include '/docs/**' --max-depth 2 --limit
 
 Firecrawl [batch scrape](https://docs.firecrawl.dev/features/batch-scrape) fetches those URLs with caching disabled. The CLI asks for markdown, links, HTML and raw HTML because cleaned HTML can omit the document head. It matches results by requested URL, even when they arrive out of order. A missing result counts as a failed page. Tool timeouts stop the CLI. Firecrawl may still finish a submitted batch and charge credits.
 
+## Block only regressions
+
+Use the same path filters and budget for both runs. Store the baseline somewhere the preview cannot modify. Expect each command to consume Firecrawl credits.
+
+```bash
+qai crawl "$PRODUCTION_URL" --json main.json --report main.md --fail-on never
+qai crawl "$PREVIEW_URL" --baseline main.json --html review.html
+```
+
+The CLI reads the baseline before contacting Firecrawl. Use an earlier JSON audit, not a Markdown report. Each output path must be distinct from the baseline and the GitHub step summary.
+
+Open `review.html` in a browser. Select a source page in the diagram to update the reproduction steps. Copy the steps into a ticket or switch to **Existing** to inspect older findings. The file works offline. Opening a source or destination link visits the actual site.
+
+Comparison matches page paths and query strings across deployment origins. It distinguishes check reasons and link targets. A severity escalation is new. Total errors and warnings describe the whole preview. With a baseline, the threshold applies to `comparison.added` only. JSON also includes `comparison.unchanged` (count), `comparison.resolved` (prior findings) and `comparison.unverified` (count). A previously affected page missing from the preview or unavailable for retesting cannot prove a fix. Ambiguous duplicate redacted page identities cannot suppress a new error. A passing gate with unverified findings does not establish full coverage.
+
+To confirm repairs, compare the next build to the failed run's JSON. To decide whether to merge, compare it again to the trusted production baseline. Keep the baseline up to date after successful deployments.
+
 ## Interpret findings
 
 When multiple pages link to the same broken destination, the report lists that destination first under **Shared broken links**. Start with the destination affecting the most pages. JSON exposes the same list as `sharedBrokenLinks`, with `target` and `affectedPages`. The full findings still count every affected source page.
@@ -27,9 +44,11 @@ When multiple pages link to the same broken destination, the report lists that d
 
 ## Use a report in later steps
 
-Give the action step `id: audit`. Read `${{ steps.audit.outputs.report-path }}` on the same runner. Use `if: always()` on a following step to inspect counts after an audit failure. Tool failures may produce no report. The CLI also appends markdown to `GITHUB_STEP_SUMMARY` when set.
+Give the action step `id: audit`. Read `${{ steps.audit.outputs.report-path }}` on the same runner. Use `if: always()` on a following step to inspect counts after an audit failure. Tool failures may produce no report. The CLI appends Markdown to `GITHUB_STEP_SUMMARY` when set. If the report exceeds 1 MiB, only a summary goes there.
 
-Comments use the workflow's `GITHUB_TOKEN` and need `pull-requests: write`. Fork PRs typically lack secrets and write access. Run secret-backed audits only on trusted workflows. The action shortens long comments and keeps the full report in the artifact.
+The action uploads Markdown, JSON and HTML. To compare against production, download its trusted audit into the workspace before the step and set `baseline: evidence/main.json`. The action rejects paths outside the workspace. Do not trust a baseline supplied by the pull request itself.
+
+Comments use the workflow's `GITHUB_TOKEN` and need `pull-requests: write`. Fork PRs typically lack secrets and write access. Run secret-backed audits only on trusted workflows. The comment groups findings and links to the artifact. An outdated run skips the comment when the PR head has moved.
 
 ## Reproduce the self-test
 

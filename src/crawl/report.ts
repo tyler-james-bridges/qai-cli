@@ -3,7 +3,7 @@ import { httpStatus } from './checks/http-status';
 import { missingContent, titleKey } from './checks/missing-content';
 import { performance } from './checks/performance';
 import { seoBasics } from './checks/seo-basics';
-import type { Context, CrawlResult, FailOn, Page } from './types';
+import type { Comparison, Context, CrawlResult, FailOn, Page } from './types';
 
 const checks = [brokenLinks, httpStatus, missingContent, performance, seoBasics];
 
@@ -43,9 +43,10 @@ export function audit(
   };
 }
 
-export function exitCode({ errors, warnings }: CrawlResult, failOn: FailOn) {
+export function exitCode(result: CrawlResult, failOn: FailOn) {
   if (failOn === 'never') return 0;
-  return errors || (failOn === 'warn' && warnings) ? 1 : 0;
+  const candidates = result.comparison?.added ?? result.findings;
+  return candidates.some((f) => f.severity === 'error' || failOn === 'warn') ? 1 : 0;
 }
 
 export function json(
@@ -61,6 +62,10 @@ export function json(
   );
 }
 
+export function changes({ added, unchanged, resolved, unverified }: Comparison) {
+  return `${added.length} new · ${unchanged} existing · ${resolved.length} resolved · ${unverified} unverified`;
+}
+
 export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
   return `Pages crawled: ${pages.length} | Errors: ${errors} | Warnings: ${warnings} | Duration: ${durationMs} ms`;
 }
@@ -69,6 +74,20 @@ export function markdown(result: CrawlResult, clean = (value: string) => value) 
   // Count original URLs, then redact each value before wrapping it in Markdown.
   const code = (value: string) => '`' + clean(value).replace(/[`|\r\n]/g, encodeURIComponent) + '`';
   const lines = ['# QAI crawl', '', summary(result), ''];
+  if (result.comparison) {
+    const { added, unverified } = result.comparison;
+    lines.push(`**Since baseline** · ${changes(result.comparison)}`, '');
+    if (unverified)
+      lines.push('Some prior findings could not be retested. Check page coverage.', '');
+    if (added.length) {
+      lines.push('## New findings', '');
+      for (const f of added.slice(0, 5)) {
+        lines.push(`- **${f.severity}** ${code(f.url)} ${code(f.message)}`);
+      }
+      if (added.length > 5) lines.push(`- ${added.length - 5} more in the full findings below.`);
+      lines.push('');
+    }
+  }
   if (!result.findings.length) return lines.join('\n') + '\nNo findings.\n';
 
   if (result.sharedBrokenLinks.length) {

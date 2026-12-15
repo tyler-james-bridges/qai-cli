@@ -11,6 +11,8 @@ src/crawl/
 tsconfig.json
 qai-crawl-report.md
 qai-crawl.json
+qai-crawl.html
+.builder-workflows/
 qa-report*.md
 review-report.md
 qa-report-agent.md

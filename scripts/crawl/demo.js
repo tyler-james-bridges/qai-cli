@@ -52,7 +52,17 @@ async function demo(cli = require.resolve('../../src/index.js')) {
       destination = status;
       heads = 0;
       const label = destination === 404 ? 'before' : 'after';
-      const args = ['crawl', urls[0], '--report', `${label}.md`, '--json', `${label}.json`];
+      const args = [
+        'crawl',
+        urls[0],
+        '--report',
+        `${label}.md`,
+        '--json',
+        `${label}.json`,
+        '--html',
+        `${label}.html`,
+      ];
+      if (status === 200) args.push('--baseline', 'before.json');
       console.log(`\n/pricing returns HTTP ${destination}`);
       console.log(`$ qai ${args.join(' ')}`);
       let code = 0;
@@ -93,6 +103,8 @@ async function demo(cli = require.resolve('../../src/index.js')) {
       if (expected.length) {
         assert.ok(report.includes(`| \`${target}\` | ${urls.length} |`));
       } else {
+        assert.equal(audit.comparison.resolved.length, urls.length);
+        assert.equal(audit.comparison.added.length, 0);
         assert.ok(report.includes('No findings.'));
       }
       assert.ok(

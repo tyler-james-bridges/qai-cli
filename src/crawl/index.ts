@@ -1,9 +1,20 @@
-import { appendFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { compareBaseline, parseBaseline } from './baseline';
 import { fetchPages } from './firecrawl';
+import { html } from './html';
 import { linkStatuses } from './links';
 import { CrawlError, parseOptions } from './options';
 import { reportRedactor } from './redact';
-import { audit, exitCode, json, markdown, summary } from './report';
+import { audit, changes, exitCode, json, markdown, summary } from './report';
+import { terminal } from './terminal';
+import type { CrawlResult } from './types';
+
+async function loadBaseline(path: string) {
+  const raw = await readFile(path, 'utf8').catch(() => {
+    throw new CrawlError('Cannot read --baseline. Check the path to your earlier qai-crawl.json.');
+  });
+  return parseBaseline(raw);
+}
 
 export async function runCrawl(args: string[]) {
   const start = Date.now();
@@ -12,6 +23,8 @@ export async function runCrawl(args: string[]) {
     const options = parseOptions(args);
     const key = process.env.FIRECRAWL_API_KEY?.trim();
     if (!key) throw new CrawlError('Set FIRECRAWL_API_KEY in the environment and retry.');
+    const clean = reportRedactor(key);
+    const baseline = options.baseline ? await loadBaseline(options.baseline) : undefined;
     // The SDK only supports per-request timeouts. Bound the entire CLI, including polling.
     deadline = setTimeout(() => {
       console.error('qai crawl: timed out. Increase --timeout or reduce --limit.');
@@ -22,19 +35,49 @@ export async function runCrawl(args: string[]) {
     const statuses = await linkStatuses(pages, options.url, options.checkExternal);
     const { budgetMs, checkExternal } = options;
     const result = audit(pages, { statuses, budgetMs, checkExternal }, Date.now() - start);
-    const clean = reportRedactor(key);
+    // Compare the same redacted representation that a previous run wrote to disk.
+    const published: CrawlResult = JSON.parse(json(result, clean));
+    if (baseline) {
+      const delta = compareBaseline(published, baseline);
+      // A baseline can come from another workflow. Treat even its resolved URLs as untrusted.
+      delta.resolved = delta.resolved.map((f) => {
+        const safe = { ...f, url: clean(f.url), message: clean(f.message) };
+        if (safe.check === 'broken-links') safe.target = clean(safe.target);
+        return safe;
+      });
+      published.comparison = delta;
+      result.comparison = delta;
+    }
     const report = markdown(result, clean);
+    const files = [options.report, options.json];
     try {
       await writeFile(options.report, report);
-      await writeFile(options.json, json(result, clean));
-      if (process.env.GITHUB_STEP_SUMMARY)
-        await appendFile(process.env.GITHUB_STEP_SUMMARY, report);
+      await writeFile(options.json, json(published));
+      if (options.html) {
+        await writeFile(options.html, html(published, options.failOn));
+        files.push(options.html);
+      }
+      if (process.env.GITHUB_STEP_SUMMARY) {
+        const body =
+          Buffer.byteLength(report) > 1024 * 1024
+            ? `# QAI crawl\n\n${summary(result)}\n\n${result.comparison ? changes(result.comparison) + '\n\n' : ''}Full report exceeds the GitHub summary size limit. See the artifact.\n`
+            : report;
+        await appendFile(process.env.GITHUB_STEP_SUMMARY, body);
+      }
     } catch {
       throw new CrawlError(
-        'Cannot write report. Check --report, --json and step summary permissions.',
+        'Cannot write report. Check --report, --html, --json and step summary permissions.',
       );
     }
-    process.stdout.write(summary(result) + '\n');
+    const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
+    process.stdout.write(
+      terminal(
+        published,
+        options.failOn,
+        files.map((s) => clean(s)),
+        color,
+      ),
+    );
     process.exitCode = exitCode(result, options.failOn);
   } catch (error) {
     const message =

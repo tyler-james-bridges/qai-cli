@@ -1,10 +1,20 @@
-import { resolve } from 'node:path';
+import { statSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import picomatch from 'picomatch';
 import type { FailOn } from './types';
 
 // Only messages constructed here and at known failure sites are safe to print.
 export class CrawlError extends Error {}
+
+// A symlink or a different spelling of the same directory must not overwrite the baseline.
+function fileIdentity(file: string) {
+  const path = resolve(file);
+  const info = statSync(path, { throwIfNoEntry: false });
+  if (info) return `${info.dev}:${info.ino}`;
+  const parent = statSync(dirname(path), { throwIfNoEntry: false });
+  return parent ? `${parent.dev}:${parent.ino}/${basename(path)}` : path;
+}
 
 export function httpUrl(input?: string, base?: string) {
   if (!input || !URL.canParse(input, base)) return;
@@ -29,12 +39,12 @@ function timeout(value: string) {
   return ms;
 }
 
-function glob(pattern: string | undefined) {
+function glob(name: 'include' | 'exclude', pattern: string | undefined) {
   if (!pattern) return;
   try {
     return picomatch(pattern.startsWith('/') ? pattern : `/${pattern}`, { dot: true });
   } catch {
-    throw new CrawlError('Use a valid quoted path glob for --include or --exclude.');
+    throw new CrawlError(`Invalid --${name} path glob. Try --${name} '/docs/**'.`);
   }
 }
 
@@ -51,6 +61,8 @@ export function parseOptions(args: string[]) {
       'fail-on': string,
       report: string,
       json: string,
+      html: string,
+      baseline: string,
       timeout: string,
       'budget-ms': string,
       'check-external': { type: 'boolean' },
@@ -66,18 +78,26 @@ export function parseOptions(args: string[]) {
   }
   const report = values.report ?? 'qai-crawl-report.md';
   const json = values.json ?? 'qai-crawl.json';
-  if (!report || !json || resolve(report) === resolve(json)) {
-    throw new CrawlError('Choose different file paths for --report and --json.');
+  const { html, baseline } = values;
+  const files = [report, json, html, baseline, process.env.GITHUB_STEP_SUMMARY || undefined].filter(
+    (file) => file !== undefined,
+  );
+  if (files.includes('') || new Set(files.map(fileIdentity)).size !== files.length) {
+    throw new CrawlError(
+      'Choose distinct paths for the baseline, reports and GitHub step summary.',
+    );
   }
   return {
     url,
     limit: integer('limit', values.limit ?? '100'),
     maxDepth: integer('max-depth', values['max-depth'] ?? '3', 0),
-    include: glob(values.include),
-    exclude: glob(values.exclude),
+    include: glob('include', values.include),
+    exclude: glob('exclude', values.exclude),
     failOn: failOn as FailOn,
     report,
     json,
+    html,
+    baseline,
     timeoutMs: timeout(values.timeout ?? '120s'),
     budgetMs: integer('budget-ms', values['budget-ms'] ?? '3000'),
     checkExternal: values['check-external'] ?? false,

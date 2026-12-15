@@ -26,11 +26,12 @@ async function fixture(t, respond) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-function run(t, origin, args, key = randomUUID()) {
+function run(t, origin, args, key = randomUUID(), baseline) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'qai-crawl-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const summary = path.join(cwd, 'summary.md');
   fs.writeFileSync(summary, 'Earlier step\n');
+  if (baseline !== undefined) fs.writeFileSync(path.join(cwd, 'base.json'), baseline);
   const env = {
     ...process.env,
     FIRECRAWL_API_KEY: key,
@@ -295,6 +296,53 @@ test('a hanging HEAD hits the overall deadline even with --fail-on never', async
   assert.equal(result.code, 2);
   assert.match(result.stderr, /--timeout/);
   assert.equal(result.read('summary.md'), 'Earlier step\n');
+});
+
+test('gate the preview on new issues, then verify the fix without hiding old errors', async (t) => {
+  const origin = await linkedPages(t, ['/checkout/start'], (_, res) => res.writeHead(404).end(), 3);
+  const seed = origin + '/guide/0';
+  const flags = [seed, '--baseline', 'base.json', '--html', 'review.html', '--fail-on', 'warn'];
+  const base = await run(t, origin, [seed]);
+  assert.equal(base.code, 1);
+  const existing = await run(t, origin, flags, undefined, base.read('qai-crawl.json'));
+  assert.equal(existing.code, 0, existing.stderr);
+  assert.equal(JSON.parse(existing.read('qai-crawl.json')).comparison.unchanged, 3);
+  const good = await linkedPages(t, ['/checkout'], (_, res) => res.writeHead(200).end(), 3);
+  const fixed = await run(
+    t,
+    good,
+    [good + '/guide/0', ...flags.slice(1)],
+    undefined,
+    base.read('qai-crawl.json'),
+  );
+  assert.equal(fixed.code, 0, fixed.stderr);
+  assert.equal(JSON.parse(fixed.read('qai-crawl.json')).comparison.resolved.length, 3);
+  const regression = await run(t, origin, flags, undefined, fixed.read('qai-crawl.json'));
+  assert.equal(regression.code, 1, regression.stderr);
+  assert.equal(JSON.parse(regression.read('qai-crawl.json')).comparison.added.length, 3);
+  assert.match(regression.read('review.html'), /checkout\/start/);
+  assert.match(regression.stdout, /3 new/);
+  assert.match(regression.read('summary.md'), /3 new/);
+});
+
+test('reject an invalid baseline or conflicting report paths before spending credits', async (t) => {
+  let calls = 0;
+  const origin = await fixture(t, (req, res) => {
+    calls++;
+    res.statusCode = 401;
+    return { success: false };
+  });
+  for (const flags of [
+    ['--baseline', 'base.json'],
+    ['--html', 'qai-crawl.json'],
+    ['--baseline', './qai-crawl.json'],
+    ['--report', './summary.md'],
+  ]) {
+    const result = await run(t, origin, [origin, ...flags], undefined, '{bad JSON');
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /baseline|path/i);
+  }
+  assert.equal(calls, 0);
 });
 
 test('invalid batch evidence is a tool error even when findings cannot fail CI', async (t) => {

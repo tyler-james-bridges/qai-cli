@@ -72,6 +72,8 @@ Crawl options:
   --fail-on error|warn|never  Failure threshold (default error)
   --report <path>             Markdown (default qai-crawl-report.md)
   --json <path>               JSON (default qai-crawl.json)
+  --html <path>               Write an interactive, offline audit report
+  --baseline <path>           Compare with a prior JSON report; gate only new findings
   --timeout <duration>        Overall deadline (default 120s)
   --budget-ms <n>             Crawl-time response budget (default 3000)
   Exit 0 below threshold, 1 for findings at threshold, 2 for tool errors.
@@ -142,6 +144,7 @@ Examples:
   qai check https://canary.0x402.sh
   qai check https://canary.0x402.sh/api/health
   qai check https://ack-onchain.dev/api/health
+  qai crawl https://preview.example.com --baseline main.json --html review.html
   qai verify .qai/task.json --claim completion.md
   qai risk --base main
   qai risk 42

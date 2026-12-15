@@ -3,6 +3,9 @@ import { Parser } from 'htmlparser2';
 import { httpUrl } from './options';
 import type { Page } from './types';
 
+const ignoredSubtrees = new Set(['svg', 'template', 'noscript', 'iframe']);
+const canonicalRel = /(?:^|[ \t\n\f\r])canonical(?:$|[ \t\n\f\r])/i;
+
 function numeric(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
@@ -15,19 +18,24 @@ export function toPage(url: string, document?: Document): Page {
   const meta = document?.metadata ?? {};
   const finalUrl = httpUrl(meta.url, url)?.href ?? url;
   const html = document?.rawHtml ?? document?.html;
+  let ignoredDepth = 0;
   let h1Count = 0;
   let title = '';
   let inTitle = false;
-  let hasLang = false;
+  let lang = document?.rawHtml == null ? text(meta.language) : '';
   let hasCanonical = false;
   let description = '';
   let robots = text(meta.robots);
   const parser = new Parser({
     onopentag(tag, attrs) {
-      if (tag === 'html') hasLang = !!attrs.lang?.trim();
+      if (ignoredDepth || ignoredSubtrees.has(tag)) {
+        ignoredDepth++;
+        return;
+      }
+      if (tag === 'html') lang = attrs.lang?.trim() ?? lang;
       if (tag === 'title') inTitle = true;
       if (tag === 'h1') h1Count++;
-      if (tag === 'link' && attrs.href?.trim() && /\bcanonical\b/i.test(attrs.rel ?? '')) {
+      if (tag === 'link' && attrs.href?.trim() && canonicalRel.test(attrs.rel ?? '')) {
         hasCanonical = true;
       }
       if (tag === 'meta') {
@@ -39,6 +47,10 @@ export function toPage(url: string, document?: Document): Page {
       if (inTitle) title += value;
     },
     onclosetag(tag) {
+      if (ignoredDepth) {
+        ignoredDepth--;
+        return;
+      }
       if (tag === 'title') inTitle = false;
     },
   });
@@ -59,7 +71,7 @@ export function toPage(url: string, document?: Document): Page {
     description: description || text(meta.description),
     markdownLength: text(document?.markdown).length,
     h1Count,
-    hasLang,
+    hasLang: !!lang,
     hasCanonical,
     noindex: /\b(noindex|none)\b/i.test(robots),
     htmlBytes: html === undefined ? undefined : Buffer.byteLength(html),

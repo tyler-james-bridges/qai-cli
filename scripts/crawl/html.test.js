@@ -127,9 +127,45 @@ test('hostile fields stay inert and only the built-in script and style can run',
   assert.match(anchors[0].attribs.rel, /noreferrer/);
 });
 
-test('the stopped demo keeps evidence and replay instructions without live links', async (t) => {
+test('the demo shows the same guide on two deployments and the measured pricing failure', async (t) => {
   const dir = await demo();
   t.after(() => rm(dir, { recursive: true, force: true }));
+  const overview = parseDocument(await readFile(join(dir, 'index.html'), 'utf8'));
+  const reports = tags('a', overview).map((a) => a.attribs.href);
+  assert.deepEqual(reports, ['main.html', 'before.html', 'after.html']);
+  const rows = tags('tr', tags('tbody', overview)[0]);
+  assert.equal(rows.length, 3);
+  const [digest] = text(tags('details', overview)[0]).match(/[a-f0-9]{64}/g) || [];
+  assert.ok(digest, 'the full guide digest is available for inspection');
+  const origins = [];
+  for (const [i, row] of rows.entries()) {
+    const report = JSON.parse(
+      await readFile(join(dir, reports[i].replace('.html', '.json')), 'utf8'),
+    );
+    const guide = report.pages.find((p) => new URL(p.url).pathname === '/guide/1');
+    origins.push(new URL(guide.url).origin);
+    assert.equal(guide.status, 200);
+    assert.deepEqual(guide.links, [origins[i] + '/pricing']);
+    const [page, destination, verdict] = tags('td', row).map(text);
+    assert.ok(page.includes('HTTP 200') && page.includes(digest.slice(0, 10)));
+    assert.ok(destination.includes(i === 1 ? 'HTTP 404' : 'HTTP 200'));
+    assert.ok(verdict.includes(i === 1 ? 'Exit 1' : 'Exit 0'));
+    if (i === 1) {
+      assert.ok(
+        report.comparison.added.some((f) => f.url === guide.url && f.target === guide.links[0]),
+      );
+    }
+    if (i === 2) {
+      assert.ok(
+        report.comparison.resolved.some((f) => f.url === guide.url && f.target === guide.links[0]),
+      );
+    }
+  }
+  assert.notEqual(origins[0], origins[1]);
+  assert.equal(origins[1], origins[2]);
+  assert.match(text(overview), /HTML unchanged/i);
+  assert.doesNotMatch(text(overview), /127\.0\.0\.1/);
+
   for (const name of ['main', 'before', 'after']) {
     const doc = parseDocument(await readFile(join(dir, name + '.html'), 'utf8'));
     const body = text(tags('main', doc)[0]);

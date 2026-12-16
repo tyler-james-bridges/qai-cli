@@ -10,7 +10,7 @@ Find what a PR broke on pages you didn't touch. QAI uses Firecrawl to compare a 
 
 ## Try the 100-page demo without a key
 
-Start with Node 20+ and npm 10+. The demo runs the CLI from `main`, so a global install is unnecessary.
+Start with Node 20+ and npm 10+. The demo runs the checkout's CLI against two local servers that stand in for production and a PR preview. It needs no API key, Firecrawl credits, global install or browser download.
 
 ```bash
 git clone --branch main --single-branch https://github.com/tyler-james-bridges/qai-cli.git
@@ -19,15 +19,15 @@ npm ci
 npm run demo:crawl
 ```
 
-The CLI tests 100 guides against a local Firecrawl v2 fixture. Open the reports in the printed directory:
+Open the `file:` URL printed at the end, or open `index.html` in the printed directory. Follow **Preview** and select `/guide/1`. The guide still returns 200 and its HTML matches production byte for byte. Its **Pricing** link now returns 404.
 
 | Snapshot | What to check | CLI exit |
 | --- | --- | --- |
-| `main.html` | All 100 guides link to a working `/pricing` route | `0` |
-| `before.html` | One 404 on `/pricing` causes 100 new findings | `1` |
-| `after.html` | Restoring `/pricing` resolves all 100 findings | `0` |
+| Production (`main.html`) | All 100 guides link to a working `/pricing` route | `0` |
+| Preview (`before.html`) | One 404 on `/pricing` causes 100 new findings | `1` |
+| Repair (`after.html`) | Restoring `/pricing` resolves all 100 findings | `0` |
 
-The demo succeeds only when all three results match. It sends one HEAD request to the shared destination per audit. Run `npm run demo:crawl` again to replay it.
+**The blocked preview is intentional.** The demo command exits `0` only if all three audits match the expected results. The local Firecrawl v2 adapter supplies page data. QAI sends one real HEAD request to `/pricing` per audit. The servers stop when the demo finishes. Keep the HTML files together to review them offline, or run `npm run demo:crawl` again for a fresh directory.
 
 ![QAI groups 100 new findings under one shared destination, /pricing, with the source pages and HTTP 404 evidence.](docs/crawl-preview.png)
 

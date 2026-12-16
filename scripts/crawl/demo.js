@@ -1,23 +1,42 @@
 // A loopback Firecrawl v2 adapter for a site with one shared navigation link.
 const assert = require('node:assert/strict');
 const { execFile } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { once } = require('node:events');
-const { mkdtemp, readFile } = require('node:fs/promises');
+const { mkdtemp, readFile, writeFile } = require('node:fs/promises');
 const { createServer } = require('node:http');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { promisify } = require('node:util');
+const { overview } = require('./demo-overview');
 
-async function demo(cli = require.resolve('../../src/index.js')) {
-  const cwd = await mkdtemp(join(tmpdir(), 'qai-shared-link-'));
-  const paths = Array.from({ length: 100 }, (_, i) => `/guide/${i + 1}`);
-  let destination = 404;
-  let heads = 0;
+function guide(id) {
+  const path = `/guide/${id}`;
+  const title = id === 1 ? 'Choosing a plan' : `Guide ${id}`;
+  const description =
+    'Before choosing a plan, count the people who need access to your ' +
+    'workspace. Check the monthly usage allowance and what happens when you reach it. ' +
+    'Visit Pricing to compare plans and estimate the cost for your team.';
+  const html = `<!doctype html><html lang="en"><head><title>${title}</title>
+    <link rel="canonical" href="${path}"><meta name="description" content="${title}">
+    </head><body><h1>${title}</h1><p>${description}</p>
+    <a href="/pricing">Pricing</a></body></html>`;
+  return { path, html, markdown: `${title}\n${description}`, links: ['/pricing'] };
+}
+
+async function fixture() {
+  const guides = Array.from({ length: 100 }, (_, i) => guide(i + 1));
+  const pricing = { status: 200, probes: [] };
   const server = createServer(async (req, res) => {
-    if (req.method === 'HEAD' && req.url === '/pricing') {
+    if (req.url === '/pricing') {
       assert.equal(req.headers.authorization, undefined);
-      heads++;
-      return res.writeHead(destination).end();
+      if (req.method === 'HEAD') pricing.probes.push(pricing.status);
+      return res.writeHead(pricing.status).end();
+    }
+    const page = guides.find((item) => item.path === req.url);
+    if (page) {
+      return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.html);
     }
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -31,30 +50,43 @@ async function demo(cli = require.resolve('../../src/index.js')) {
       return send({ id: 'guides' });
     }
     if (req.url !== '/v2/batch/scrape/guides') return res.writeHead(404).end();
-    const data = urls.map((url, i) => {
-      const title = `Guide ${i + 1}`;
-      const markdown = `${title}\n${'Follow the setup instructions and verify your changes. '.repeat(4)}`;
-      const html = `<html lang="en"><head><title>${title}</title>
-        <link rel="canonical" href="${url}"><meta name="description" content="${title}">
-        </head><body><h1>${title}</h1><p>${markdown}</p>
-        <a href="/pricing">Pricing</a></body></html>`;
-      return { metadata: { sourceURL: url, statusCode: 200 }, html, markdown, links: ['/pricing'] };
-    });
+    const data = guides.map(({ html, markdown, links }, i) => ({
+      metadata: { sourceURL: urls[i], statusCode: 200 },
+      html,
+      markdown,
+      links,
+    }));
     send({ status: 'completed', total: data.length, completed: data.length, data });
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const urls = paths.map((path) => origin + path);
-  console.log('Local Firecrawl v2 fixture | 100 guides share one pricing link');
+  const urls = guides.map(({ path }) => origin + path);
+  return { origin, urls, server, pricing };
+}
+
+async function demo(cli = require.resolve('../../src/index.js')) {
+  const cwd = await mkdtemp(join(tmpdir(), 'qai-shared-link-'));
+  const production = await fixture();
+  let preview;
   try {
-    for (const [label, status, baseline] of [
-      ['main', 200],
-      ['before', 404, 'main.json'],
-      ['after', 200, 'before.json'],
+    preview = await fixture();
+    const runs = [];
+    console.log('Local Firecrawl v2 fixture | 100 guides share one pricing link');
+    for (const [name, site, label, status, baseline] of [
+      ['Production', production, 'main', 200],
+      ['Preview', preview, 'before', 404, 'main.json'],
+      ['Repair', preview, 'after', 200, 'before.json'],
     ]) {
-      destination = status;
-      heads = 0;
+      const { origin, urls, pricing } = site;
+      pricing.status = status;
+      pricing.probes.length = 0;
+      const response = await fetch(urls[0]);
+      assert.equal(response.status, 200);
+      const source = Buffer.from(await response.arrayBuffer());
+      assert.ok(source.includes('href="/pricing"'));
+      const digest = createHash('sha256').update(source).digest('hex');
+      if (baseline) assert.equal(digest, runs[0].digest, '/guide/1 changed during the demo');
       const args = [
         'crawl',
         urls[0],
@@ -66,17 +98,15 @@ async function demo(cli = require.resolve('../../src/index.js')) {
         `${label}.html`,
       ];
       if (baseline) args.push('--baseline', baseline, '--require-coverage');
-      console.log(`\n${label}.html · /pricing returns HTTP ${destination}`);
+      console.log(`\n${name} · ${label}.html`);
       let code = 0;
       const result = await promisify(execFile)(process.execPath, [cli, ...args], {
         cwd,
         timeout: 15000,
         env: {
-          ...process.env,
           FIRECRAWL_API_KEY: 'fixture',
           FIRECRAWL_API_URL: origin,
           QAI_CRAWL_DEMO_ORIGIN: origin,
-          GITHUB_STEP_SUMMARY: '',
           NO_PROXY: '127.0.0.1',
         },
       }).catch((error) => {
@@ -87,10 +117,25 @@ async function demo(cli = require.resolve('../../src/index.js')) {
       process.stdout.write(result.stdout);
       const audit = JSON.parse(await readFile(join(cwd, `${label}.json`), 'utf8'));
       const affected = new Set(audit.findings.map((f) => f.url));
+      assert.deepEqual(pricing.probes, [status]);
+      const [destination] = pricing.probes;
+      assert.equal(audit.pages[0].status, response.status);
+      assert.deepEqual(audit.pages[0].links, [origin + '/pricing']);
+      runs.push({
+        name,
+        label,
+        digest,
+        guide: response.status,
+        destination,
+        code,
+        affected: affected.size,
+      });
+      const hash = digest.slice(0, 10);
+      console.log(`GET /guide/1: ${response.status} | HTML ${hash}${baseline ? ' unchanged' : ''}`);
       console.log(
-        `HEAD /pricing: ${heads} request | affected pages: ${affected.size} | exit: ${code}`,
+        `HEAD /pricing: ${pricing.probes.length} request | HTTP ${destination} | ` +
+          `affected pages: ${affected.size} | exit: ${code}`,
       );
-      assert.equal(heads, 1);
       assert.equal(code, destination === 404 ? 1 : 0);
       assert.deepEqual(
         audit.pages.map((p) => p.url),
@@ -119,18 +164,25 @@ async function demo(cli = require.resolve('../../src/index.js')) {
         ),
       );
     }
+    await writeFile(join(cwd, 'index.html'), overview(runs));
     return cwd;
   } finally {
-    server.close();
+    production.server.close();
+    preview?.server.close();
   }
 }
 
 if (require.main === module) {
-  demo().then((dir) => {
-    console.log('\nVerified baseline, regression and repair. Compare before.html with after.html.');
-    console.log('These are local snapshots. The fixture has stopped. Replay with npm run demo:crawl.');
-    console.log(`Reports: ${dir}`);
-  });
+  demo()
+    .then((dir) => {
+      console.log('\nVerified: /guide/1 stayed unchanged. Its /pricing link broke in the preview.');
+      console.log(`Open ${pathToFileURL(join(dir, 'index.html')).href}`);
+      console.log(`Reports: ${dir}`);
+    })
+    .catch((error) => {
+      console.error('Demo failed:', error.stderr?.trim() || error.message);
+      process.exitCode = 1;
+    });
 }
 
 module.exports = { demo };

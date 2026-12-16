@@ -1,21 +1,27 @@
 # What broke on the pages I didn't touch?
 
-A shared navigation change can break every guide without taking any of the guides offline. Checking one URL returns 200. Checking the link tells you where a reader gets stuck.
+Removing `/pricing` can break the Pricing link on every guide while the guides themselves still return 200. Here's how to see the failure on a page whose HTML never changed.
 
 ## Reproduce the failure without a key
 
-From a checkout of this repository with Node 20+ and npm 10+, run:
+Use Node 20+ and npm 10+. From a fresh directory, run:
 
 ```sh
+git clone --branch main --single-branch https://github.com/tyler-james-bridges/qai-cli.git
+cd qai-cli
 npm ci
 npm run demo:crawl
 ```
 
-Open `before.html` in the directory printed at the end. Pick a source page, then select **Copy evidence**. The report ties 100 affected pages to one destination, `/pricing`. The runner issued one HEAD request for that destination. You can fix the shared route once instead of changing 100 guides.
+Open the printed `file:` URL for `index.html`. The terminal's **Blocked** verdict belongs to the preview. The demo itself exits `0` when it verifies all three expected outcomes.
+
+1. Compare **Production** and **Preview**. The demo fetches `/guide/1` from two local servers. Both return 200 and the same HTML hash. Expand the disclosure to see the full SHA-256. This comparison is a fixture check, not an inference about source control.
+2. Select **Preview** (`before.html`). The line from `/guide/1` ends at `/pricing` with HTTP 404. Select another guide and choose **Copy evidence** to see the same failure from a different source. QAI probed the destination once for all 100 guides.
+3. Go back and select **Repair** (`after.html`). Look for 100 checked pages, 0 new findings and 100 fixed. The 404 in **Fixed** is the prior observation. The overview shows the repaired route returning 200.
 
 ![Local demo: the source diagram connects 100 guides to the same pricing route returning HTTP 404.](crawl-preview.png)
 
-Open `after.html`. The repair counts as verified because the audit checked all 100 baseline pages again. A smaller map with fewer errors would not establish that the link was fixed. The [local demo](../scripts/crawl/demo.js) uses an HTTP adapter for Firecrawl v2 and a real loopback endpoint for the pricing link.
+The [demo](../scripts/crawl/demo.js) uses a local HTTP adapter for Firecrawl v2. It makes real loopback requests for the guide and pricing route. The servers stop after the run. Keep the HTML files together and open them in a browser. Each run also saves Markdown and JSON alongside the HTML.
 
 ## Check a real deployment
 

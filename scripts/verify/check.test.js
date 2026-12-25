@@ -119,9 +119,7 @@ function runCheckCli(args, responses) {
       },
     },
   );
-  result.loadedModules = fs.existsSync(hitsPath)
-    ? JSON.parse(fs.readFileSync(hitsPath, 'utf8'))
-    : [];
+  result.loadedModules = JSON.parse(fs.readFileSync(hitsPath, 'utf8'));
   fs.rmSync(dir, { recursive: true, force: true });
   return result;
 }

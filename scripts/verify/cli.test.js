@@ -145,10 +145,20 @@ test('report output redacts claim secrets', () => {
   }
 });
 
+function repoContents(repo) {
+  return fs
+    .readdirSync(repo, { recursive: true })
+    .sort()
+    .map((name) => {
+      const file = path.join(repo, name);
+      return [name, fs.statSync(file).isFile() ? fs.readFileSync(file, 'base64') : null];
+    });
+}
+
 test('verify does not modify the target repository', () => {
   const { repo, sha } = createRepo();
   const materialized = materializeContract(fixture('placeholder', 'pass.contract.json'), sha);
-  const before = fs.readdirSync(repo, { recursive: true }).sort();
+  const before = repoContents(repo);
   try {
     const result = runCli([
       'verify',
@@ -160,8 +170,7 @@ test('verify does not modify the target repository', () => {
       '--json',
     ]);
     assert.equal(result.status, 0);
-    const after = fs.readdirSync(repo, { recursive: true }).sort();
-    assert.deepEqual(after, before);
+    assert.deepEqual(repoContents(repo), before);
   } finally {
     cleanupRepo(repo);
     fs.rmSync(materialized.dir, { recursive: true, force: true });

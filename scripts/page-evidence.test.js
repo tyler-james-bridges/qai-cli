@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const http = require('node:http');
 const test = require('node:test');
 const { chromium } = require('playwright');
@@ -94,10 +93,7 @@ test('the prompt never prints undefined for a network error', () => {
   assert.doesNotMatch(prompt, /undefined/);
 });
 
-const noBrowser =
-  !fs.existsSync(chromium.executablePath()) && !process.env.PLAYWRIGHT_BROWSERS_PATH;
-
-test('sees load-time evidence in a real browser', { skip: noBrowser }, async () => {
+test('sees load-time evidence in a real browser', async () => {
   const server = http.createServer((request, response) => {
     response.setHeader('content-type', 'text/html');
     response.statusCode = request.url === '/' ? 200 : 404;

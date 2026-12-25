@@ -70,7 +70,7 @@ ${
 ## Network Errors (${captureData.networkErrors.length})
 ${
   captureData.networkErrors.length > 0
-    ? captureData.networkErrors.map((e) => `- ${e.url}: ${e.status} ${e.statusText}`).join('\n')
+    ? captureData.networkErrors.map((e) => `- ${e.url}: ${describeNetworkError(e)}`).join('\n')
     : 'None detected'
 }
 
@@ -215,6 +215,11 @@ Respond with ONLY this JSON (no code blocks):
   "recommendations": ["General suggestions for improvement"]
 }`;
   }
+}
+
+function describeNetworkError({ status, statusText, failure }) {
+  if (!status) return failure || 'Unknown error';
+  return statusText ? `${status} ${statusText}` : String(status);
 }
 
 /**

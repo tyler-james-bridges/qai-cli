@@ -350,10 +350,18 @@ jobs:
       - name: Check for critical bugs
         id: severity
         if: ${{ github.event_name == 'pull_request' || inputs.fail_on_bugs }}
+        env:
+          QA_OUTCOME: ${{ steps.qa-classify.outputs.outcome }}
         run: |
           if [ ! -f "qa-report.md" ]; then
-            echo "No QA report found - skipping bug check"
-            exit 0
+            # Provider auth, billing and quota outages are skipped. isFallbackProviderError
+            # also knows the quota errors that the classifier reports as missing.
+            if [ "$QA_OUTCOME" = "skipped" ] || node -e 'const {isFallbackProviderError}=require("./src/providers");const log=require("fs").readFileSync("qa-run.log","utf8");process.exit(isFallbackProviderError(log)||/API usage limits/i.test(log)?0:1)'; then
+              echo "Provider unavailable - skipping bug check"
+              exit 0
+            fi
+            echo "::error::QA testing timed out or crashed without a report. Check the run log and retry."
+            exit 1
           fi
 
           echo "Checking for critical/high severity bugs..."

@@ -101,7 +101,7 @@ async function analyzeWithAI(page, options = {}) {
  */
 async function capturePageData(page, viewports) {
   const consoleErrors = [];
-  const networkErrors = [];
+  const errorsByRequest = new Map();
   const screenshots = [];
 
   // Set up console listener
@@ -114,7 +114,7 @@ async function capturePageData(page, viewports) {
 
   // Set up network error listener
   const requestFailedHandler = (request) => {
-    networkErrors.push({
+    errorsByRequest.set(request, {
       url: request.url(),
       method: request.method(),
       failure: request.failure()?.errorText || 'Unknown error',
@@ -125,24 +125,37 @@ async function capturePageData(page, viewports) {
   // Set up response listener for HTTP errors
   const responseHandler = (response) => {
     if (response.status() >= 400) {
-      networkErrors.push({
+      errorsByRequest.set(response.request(), {
         url: response.url(),
         method: response.request().method(),
         status: response.status(),
+        statusText: response.statusText(),
       });
     }
   };
   page.on('response', responseHandler);
 
+  // The caller has usually navigated already, so read what the page load reported.
+  if (page.consoleMessages && page.requests) {
+    const messages = await page.consoleMessages();
+    // This history includes anything the listener has seen so far.
+    consoleErrors.length = 0;
+    messages.forEach(consoleHandler);
+    await replayRequests(await page.requests(), page, responseHandler, requestFailedHandler);
+  } else {
+    console.warn('Errors from before this call are not included: that needs Playwright 1.56 or newer');
+  }
+
   // Capture ARIA snapshot for accessibility analysis
   let ariaSnapshot = null;
   try {
-    ariaSnapshot = await page.accessibility.snapshot();
-    if (ariaSnapshot) {
-      ariaSnapshot = JSON.stringify(ariaSnapshot, null, 2).slice(0, 8000);
-    }
-  } catch {
-    // accessibility.snapshot() may not be available in all contexts
+    // page.accessibility was removed in Playwright 1.57; ariaSnapshot() was added in 1.49
+    ariaSnapshot = page.accessibility
+      ? JSON.stringify(await page.accessibility.snapshot(), null, 2)
+      : await page.locator('body').ariaSnapshot({ timeout: 5000 });
+    ariaSnapshot = ariaSnapshot.slice(0, 8000);
+  } catch (error) {
+    console.warn(`Accessibility tree not captured: ${error.message}`);
   }
 
   // Capture DOM summary
@@ -218,11 +231,40 @@ async function capturePageData(page, viewports) {
     pageTitle: await page.title(),
     timestamp: new Date().toISOString(),
     consoleErrors,
-    networkErrors,
+    networkErrors: [...errorsByRequest.values()],
     screenshots,
     ariaSnapshot,
     domSummary,
   };
+}
+
+/**
+ * Pass the current document's earlier requests to the response and failure handlers.
+ * Requests still in flight are left to the live listeners.
+ */
+async function replayRequests(requests, page, onResponse, onFailed) {
+  const isMainNavigation = (request) => {
+    try {
+      return request.isNavigationRequest() && request.frame() === page.mainFrame();
+    } catch {
+      return false; // Service worker requests have no frame
+    }
+  };
+  const start = Math.max(0, requests.map(isMainNavigation).lastIndexOf(true));
+
+  let timer;
+  const pending = new Promise((resolve) => {
+    timer = setTimeout(resolve, 1000);
+  });
+  await Promise.all(
+    requests.slice(start).map(async (request) => {
+      // undefined: still in flight or no longer readable. null: failed without a response.
+      const response = await Promise.race([request.response().catch(() => undefined), pending]);
+      if (response) onResponse(response);
+      else if (response === null) onFailed(request);
+    }),
+  );
+  clearTimeout(timer);
 }
 
 /**

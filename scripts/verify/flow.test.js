@@ -535,7 +535,7 @@ test('flow CLI does not load LLM providers or provider fallback', () => {
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(result.stdout);
     assert.equal(report.status, 'skipped');
-    const hits = fs.existsSync(hitsPath) ? JSON.parse(fs.readFileSync(hitsPath, 'utf8')) : [];
+    const hits = JSON.parse(fs.readFileSync(hitsPath, 'utf8'));
     assert.deepEqual(hits, []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

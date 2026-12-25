@@ -134,12 +134,12 @@ test('zero executed tests cannot produce a pass from exit/conclusion alone', asy
   }
 });
 
-test('expired or internally inconsistent evidence needs human review and cannot pass', async () => {
+test('expired evidence needs human review and cannot pass', async () => {
   const { repo, sha } = createRepo();
   const materialized = materializeContract(fixture('placeholder', 'pass.contract.json'), sha);
   const evidencePath = path.join(materialized.dir, 'pass.json');
   const evidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
-  evidence.freshUntil = '2026-08-03T22:00:00.000Z';
+  evidence.freshUntil = '2026-08-03T23:42:00.000Z';
   fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2));
   try {
     const result = await verify({
@@ -149,7 +149,7 @@ test('expired or internally inconsistent evidence needs human review and cannot 
       now: NOW,
     });
     assert.equal(result.report.verdict, 'needs_human_review');
-    assert.match(result.report.criteria[0].reason, /expired|precedes observedAt/);
+    assert.match(result.report.criteria[0].reason, /expired/);
   } finally {
     cleanupRepo(repo);
     fs.rmSync(materialized.dir, { recursive: true, force: true });
@@ -181,6 +181,11 @@ test('recorded evidence without a freshness bound cannot pass', async () => {
 test('malformed and future evidence timestamps cannot pass', async (t) => {
   for (const [name, mutate, reason] of [
     ['malformed freshness', (item) => (item.freshUntil = 'not-a-date'), /invalid freshUntil/],
+    [
+      'freshness before observation',
+      (item) => (item.freshUntil = '2026-08-03T22:00:00.000Z'),
+      /precedes observedAt/,
+    ],
     [
       'future observation',
       (item) => {

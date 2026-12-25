@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -68,7 +69,7 @@ test('rejects optional criteria in schema version 1', () => {
   assert.throws(() => validateContract(contract), /Invalid verification contract/);
 });
 
-test('loads a contract with a stable hash', () => {
+test('loads a contract with the SHA-256 of its file', () => {
   const materialized = materializeContract(
     fixture('stale-deploy', 'pass.contract.json'),
     TARGET_SHA,
@@ -76,7 +77,8 @@ test('loads a contract with a stable hash', () => {
   try {
     const loaded = loadContract(materialized.contractPath);
     assert.equal(loaded.contract.schemaVersion, '1');
-    assert.match(loaded.hash, /^[a-f0-9]{64}$/);
+    const raw = fs.readFileSync(materialized.contractPath);
+    assert.equal(loaded.hash, createHash('sha256').update(raw).digest('hex'));
   } finally {
     fs.rmSync(materialized.dir, { recursive: true, force: true });
   }

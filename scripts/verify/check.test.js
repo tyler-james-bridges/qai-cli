@@ -5,44 +5,18 @@ const os = require('os');
 const path = require('path');
 const test = require('node:test');
 const { check } = require('../../src/check');
-const { fixture, PROJECT_ROOT, runCli } = require('./test-helpers');
+const {
+  fetchFromSpec,
+  fixture,
+  PROJECT_ROOT,
+  responseFromFixture,
+  runCli,
+} = require('./test-helpers');
 
 const NOW = new Date('2026-08-03T23:45:00.000Z');
 
 function loadLiveStack(name) {
   return JSON.parse(fs.readFileSync(fixture('live-stack', name), 'utf8'));
-}
-
-function responseFromFixture(recorded) {
-  const body =
-    recorded.body == null
-      ? '<!doctype html><html><body>not json</body></html>'
-      : JSON.stringify(recorded.body);
-  return {
-    url: recorded.url,
-    status: recorded.status,
-    headers: {
-      get(name) {
-        return name.toLowerCase() === 'content-type' ? recorded.contentType : null;
-      },
-    },
-    async text() {
-      return body;
-    },
-  };
-}
-
-function fetchFromSpec(spec) {
-  return async (url) => {
-    const recorded = spec[url] || spec[url.replace(/\/$/, '')] || spec['*'];
-    if (!recorded) {
-      throw new Error(`No fixture for ${url}`);
-    }
-    if (recorded.unreachable) {
-      throw new Error(recorded.message || `getaddrinfo ENOTFOUND ${url}`);
-    }
-    return responseFromFixture(recorded);
-  };
 }
 
 function runCheckCli(args, responses) {
@@ -71,31 +45,8 @@ function runCheckCli(args, responses) {
     '  }',
     '  return orig.apply(this, arguments);',
     '};',
-    `const responses = ${JSON.stringify(responses)};`,
-    'function lookup(url) {',
-    "  return responses[url] || responses[String(url).replace(/\\/$/, '')] || responses['*'];",
-    '}',
-    'globalThis.fetch = async (url) => {',
-    '  const recorded = lookup(url);',
-    "  if (!recorded) throw new Error('No fixture for ' + url);",
-    "  if (recorded.unreachable) throw new Error(recorded.message || 'unreachable');",
-    '  let bodyText = recorded.bodyText;',
-    '  if (bodyText == null && recorded.body == null) {',
-    "    bodyText = '<!doctype html><html><body>not json</body></html>';",
-    '  } else if (bodyText == null) {',
-    "    bodyText = typeof recorded.body === 'string' ? recorded.body : JSON.stringify(recorded.body);",
-    '  }',
-    '  return {',
-    '    url: recorded.url || url,',
-    '    status: recorded.status,',
-    '    headers: {',
-    '      get(name) {',
-    "        return name.toLowerCase() === 'content-type' ? recorded.contentType : null;",
-    '      },',
-    '    },',
-    '    async text() { return bodyText; },',
-    '  };',
-    '};',
+    `const { fetchFromSpec } = require(${JSON.stringify(require.resolve('./test-helpers'))});`,
+    `globalThis.fetch = fetchFromSpec(${JSON.stringify(responses)});`,
     'process.on("exit", () => {',
     '  require("fs").writeFileSync(process.env.QAI_LOAD_HITS, JSON.stringify(hits));',
     '});',
@@ -237,6 +188,7 @@ test('check CLI passes recorded canary health JSON', () => {
   assert.equal(report.verdict, 'pass');
   assert.equal(report.command, 'check');
   assert.match(result.stdout, /operational_read_only/);
+  assert.deepEqual(result.loadedModules, []);
 });
 
 test('bare URL CLI argument routes to check, not scan', () => {
@@ -273,11 +225,4 @@ test('help leads with check and verify, and marks AI as optional', () => {
   assert.ok(scanAt > verifyAt);
   assert.match(result.stdout, /Optional AI/);
   assert.match(result.stdout, /no API key/);
-});
-
-test('check CLI does not load LLM SDKs or Playwright', () => {
-  const recorded = loadLiveStack('ack-health.json');
-  const result = runCheckCli(['check', recorded.url, '--json'], { [recorded.url]: recorded });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.loadedModules, []);
 });

@@ -77,14 +77,6 @@ Write exactly one of those words: critical, high, medium, or low.
 No bugs found. SPEED IS CRITICAL.
 EOF
 
-old_count() {
-  local pattern="$1"
-  local file="$2"
-  local value
-  value=$(grep -i -c -E "$pattern" "$file" || echo "0")
-  printf '%q' "$value"
-}
-
 run_new() {
   local file="$1"
   local out code
@@ -114,22 +106,16 @@ expect() {
 }
 
 echo "=== prose: zero findings, word critical in prose ==="
-echo "old critical=$(old_count '(critical|severity:\s*critical)' "$tmp/prose.md")"
-echo "old high=$(old_count '(high|severity:\s*high)' "$tmp/prose.md")"
 run_new "$tmp/prose.md"
 expect prose 0 0 0
 
 echo
 echo "=== one real critical (qai scan markup) ==="
-echo "old critical=$(old_count '(critical|severity:\s*critical)' "$tmp/critical.md")"
-echo "old high=$(old_count '(high|severity:\s*high)' "$tmp/critical.md")"
 run_new "$tmp/critical.md"
 expect critical 1 1 0
 
 echo
 echo "=== one real high (Claude list markup) ==="
-echo "old critical=$(old_count '(critical|severity:\s*critical)' "$tmp/high.md")"
-echo "old high=$(old_count '(high|severity:\s*high)' "$tmp/high.md")"
 run_new "$tmp/high.md"
 expect high 1 0 1
 
@@ -145,8 +131,6 @@ expect template 0 0 0
 
 echo
 echo "=== no severity words (old grep -c || echo 0) ==="
-echo "old critical=$(old_count '(critical|severity:\s*critical)' "$tmp/none.md")"
-echo "old high=$(old_count '(high|severity:\s*high)' "$tmp/none.md")"
 run_new "$tmp/none.md"
 expect none 0 0 0
 

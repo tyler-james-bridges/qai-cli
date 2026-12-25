@@ -30,10 +30,8 @@ async function collectHttpRevision(check, context) {
   }
   if (liveRevision === undefined || liveRevision === null || liveRevision === '') {
     unknowns.push('Live revision marker is missing.');
-  } else if (
-    check.equalsRevision !== false &&
-    String(liveRevision).toLowerCase() !== context.contract.revision.toLowerCase()
-  ) {
+  } else if (String(liveRevision).toLowerCase() !== context.contract.revision.toLowerCase()) {
+    // Applies even with equalsRevision: false. A pass states that the revisions match.
     contradictions.push(`live revision is ${liveRevision}`);
   }
 

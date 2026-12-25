@@ -19,8 +19,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
   actions: read
 
 env:
@@ -87,13 +85,12 @@ jobs:
           echo "Running visual regression comparison..."
 
           if [ -d "${{ env.BASELINE_DIR }}" ] && [ "$(ls -A ${{ env.BASELINE_DIR }} 2>/dev/null)" ]; then
+            # A failed comparison exits 1. Keep going so the diff images are uploaded.
+            EXIT_CODE=0
             node scripts/visual-regression.cjs compare \
               "${{ env.BASELINE_DIR }}" \
               "${{ env.SCREENSHOTS_DIR }}" \
-              "${{ env.DIFF_DIR }}"
-
-            # Capture exit code
-            EXIT_CODE=$?
+              "${{ env.DIFF_DIR }}" || EXIT_CODE=$?
 
             # Read summary for output
             if [ -f "visual-regression-report.md" ]; then
@@ -147,34 +144,6 @@ jobs:
           path: visual-regression-report.md
           retention-days: 30
           if-no-files-found: ignore
-
-      - name: Comment on PR (if applicable)
-        if: github.event_name == 'pull_request' && !inputs.update_baseline
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-
-            let report = '## 📸 Visual Regression Report\n\n';
-
-            if (fs.existsSync('visual-regression-report.md')) {
-              report += fs.readFileSync('visual-regression-report.md', 'utf8');
-            } else {
-              report += 'No visual regression report generated.\n';
-            }
-
-            report += `\n\n### 📎 Artifacts\n`;
-            report += `- [Screenshots](../actions/runs/${{ github.run_id }})\n`;
-            report += `- [Diff Images](../actions/runs/${{ github.run_id }})\n`;
-
-            report += '\n---\n*Visual regression testing by qai*';
-
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: report
-            });
 
       - name: Summary
         run: |

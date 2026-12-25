@@ -6,7 +6,6 @@
 const fs = require('fs');
 const path = require('path');
 const { PNG } = require('pngjs');
-const pixelmatch = require('pixelmatch');
 
 /**
  * Compare two images and generate a diff
@@ -19,6 +18,8 @@ const pixelmatch = require('pixelmatch');
  */
 async function compareImages(baselinePath, currentPath, diffPath, options = {}) {
   const { threshold = 0.1, includeAA = false } = options;
+  // pixelmatch is ESM only, and Node 20 cannot always require() it.
+  const { default: pixelmatch } = await import('pixelmatch');
 
   // Read images
   const baseline = PNG.sync.read(fs.readFileSync(baselinePath));
@@ -335,5 +336,8 @@ module.exports = {
 
 // Run CLI if executed directly
 if (require.main === module) {
-  main().catch(console.error);
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }

@@ -68,7 +68,7 @@ async function generateE2ETests(options) {
   const result = await provider.generateTests(prompt);
 
   console.log('[3/3] Writing test files...');
-  const files = parseGeneratedFiles(result);
+  const files = withUniqueNames(parseGeneratedFiles(result));
 
   if (dryRun) {
     for (const file of files) {
@@ -103,17 +103,21 @@ async function generateUnitTests(options) {
     throw new Error(`No source files found at: ${filePath}`);
   }
 
-  const allFiles = [];
+  const generated = [];
+  const unreadable = [];
 
   for (const source of sources) {
     console.log(`[2/3] Generating tests for ${source.relativePath}...`);
     const provider = getProvider();
     const prompt = buildUnitTestPrompt(source, framework);
     const result = await provider.generateTests(prompt);
-    const files = parseGeneratedFiles(result);
-
-    allFiles.push(...files);
+    try {
+      generated.push(...parseGeneratedFiles(result));
+    } catch (error) {
+      unreadable.push(`${source.relativePath}: ${error.message}`);
+    }
   }
+  const allFiles = withUniqueNames(generated);
 
   console.log('[3/3] Writing test files...');
   if (dryRun) {
@@ -123,6 +127,14 @@ async function generateUnitTests(options) {
     }
   } else {
     writeTestFiles(allFiles, outDir);
+  }
+
+  // Keep the usable files, but never report a partial run as a success.
+  if (unreadable.length > 0) {
+    throw new Error(
+      `No tests generated for ${unreadable.length} of ${sources.length} source files:\n` +
+        unreadable.join('\n'),
+    );
   }
 
   return {
@@ -154,6 +166,7 @@ async function crawlSite(url) {
   const pages = [];
   const interactions = [];
   const visited = new Set();
+  let firstError = null;
   const baseUrl = new URL(url);
   const toVisit = [url];
 
@@ -265,12 +278,17 @@ async function crawlSite(url) {
           toVisit.push(link);
         }
       }
-    } catch {
+    } catch (error) {
       // Skip pages that fail to load
+      firstError = firstError || error;
     }
   }
 
   await browser.close();
+
+  if (pages.length === 0) {
+    throw new Error(`No page could be loaded from ${url}: ${firstError.message}`);
+  }
 
   return { url, pages, interactions };
 }
@@ -410,40 +428,69 @@ Respond with ONLY the JSON array, no markdown code blocks.`;
 }
 
 /**
- * Parse LLM response into file objects
+ * Parse LLM response into file objects. Throws when the reply holds no usable files.
  */
 function parseGeneratedFiles(response) {
-  try {
-    let text = typeof response === 'string' ? response : response.raw || '';
+  let text = typeof response === 'string' ? response : response.raw || '';
+  text = text.trim();
 
-    // Remove markdown code blocks
-    if (text.startsWith('```')) {
-      text = text.replace(/```json?\n?/g, '').replace(/```\n?$/g, '');
-    }
-
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) return parsed;
-    if (parsed.files) return parsed.files;
-    return [parsed];
-  } catch {
-    // If we can't parse JSON, treat entire response as a single test file
-    const text = typeof response === 'string' ? response : response.raw || '';
-    return [{ name: 'generated.spec.ts', content: text }];
+  // Remove markdown code blocks
+  if (text.startsWith('```')) {
+    text = text.replace(/^```(?:json)?\s*/, '').replace(/```$/, '');
   }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Model reply was cut off or is not JSON, so it was not saved as a test.');
+  }
+
+  const files = Array.isArray(parsed) ? parsed : parsed?.files || [parsed];
+  const usable = (file) =>
+    typeof file?.name === 'string' &&
+    file.name.trim() &&
+    typeof file.content === 'string' &&
+    file.content.trim();
+  if (!Array.isArray(files) || files.length === 0 || !files.every(usable)) {
+    throw new Error('Model reply has no test files with a name and content.');
+  }
+  return files;
 }
 
 /**
- * Write test files to disk
+ * Number repeated names so files from one run cannot overwrite each other
+ */
+function withUniqueNames(files) {
+  const seen = new Set();
+  return files.map((file) => {
+    const { dir, base } = path.parse(path.normalize(file.name));
+    let name = path.join(dir, base);
+    // Some file systems treat names that differ only in case as the same file
+    for (let n = 2; seen.has(name.toLowerCase()); n += 1) name = path.join(dir, `${n}-${base}`);
+    seen.add(name.toLowerCase());
+    return { ...file, name };
+  });
+}
+
+/**
+ * Write test files to disk. File names come from the model, so nothing is
+ * written unless every path stays inside outDir.
  */
 function writeTestFiles(files, outDir) {
   const absOutDir = path.resolve(outDir);
-  if (!fs.existsSync(absOutDir)) {
-    fs.mkdirSync(absOutDir, { recursive: true });
-  }
+  const targets = files.map((file) => {
+    const filePath = path.resolve(absOutDir, file.name);
+    const relative = path.relative(absOutDir, filePath);
+    if (!relative || relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) {
+      throw new Error(`Refusing to write a generated file outside ${absOutDir}: ${file.name}`);
+    }
+    return { filePath, content: file.content };
+  });
 
-  for (const file of files) {
-    const filePath = path.join(absOutDir, file.name);
-    fs.writeFileSync(filePath, file.content);
+  for (const { filePath, content } of targets) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, content);
     console.log(`  Written: ${filePath}`);
   }
 }

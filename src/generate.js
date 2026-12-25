@@ -155,7 +155,7 @@ async function crawlSite(url) {
   const interactions = [];
   const visited = new Set();
   const baseUrl = new URL(url);
-  const toVisit = [url];
+  const toVisit = [documentUrl(url)];
 
   // Crawl up to 10 pages
   while (toVisit.length > 0 && visited.size < 10) {
@@ -258,7 +258,7 @@ async function crawlSite(url) {
             return false;
           }
         })
-        .map((e) => e.href);
+        .map((e) => documentUrl(e.href));
 
       for (const link of links) {
         if (!visited.has(link)) {
@@ -273,6 +273,16 @@ async function crawlSite(url) {
   await browser.close();
 
   return { url, pages, interactions };
+}
+
+/**
+ * In-page anchors open the same document, so they must not use up a page slot.
+ * "#/" and "#!" are client-side routes and stay distinct.
+ */
+function documentUrl(href) {
+  const parsed = new URL(href);
+  if (!/^#[/!]/.test(parsed.hash)) parsed.hash = '';
+  return parsed.href;
 }
 
 /**

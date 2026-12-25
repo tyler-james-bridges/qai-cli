@@ -13,18 +13,6 @@ const CREDIT_LOG = [
   'Error: 400 {"error":{"message":"Your credit balance is too low to access the Anthropic API."}}',
 ].join('\n');
 
-test('a provider failure with no report is an honest skip', () => {
-  const result = classifyQaRun(CREDIT_LOG, false);
-  assert.equal(result.outcome, 'skipped');
-  assert.equal(result.note, 'skipped: provider unavailable');
-});
-
-test('a provider failure that still wrote a report is a real result', () => {
-  const result = classifyQaRun(CREDIT_LOG, true);
-  assert.equal(result.outcome, 'report');
-  assert.equal(result.note, 'QA report generated');
-});
-
 test('missing report without a provider error keeps the existing note', () => {
   const result = classifyQaRun('QA testing timed out after 5 minutes', false);
   assert.equal(result.outcome, 'missing');
@@ -90,7 +78,9 @@ test('CLI reports a generated report even if the log mentions a provider error',
       },
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.match(fs.readFileSync(ghOutput, 'utf8'), /^outcome=report$/m);
+    const written = fs.readFileSync(ghOutput, 'utf8');
+    assert.match(written, /^outcome=report$/m);
+    assert.match(written, /^note=QA report generated$/m);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

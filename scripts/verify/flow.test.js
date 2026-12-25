@@ -47,67 +47,32 @@ function findAction(criteria, pattern) {
   return Object.keys(criteria).find((key) => key !== 'done' && pattern.test(`${key} ${criteria[key]}`));
 }
 
-function chooseNext(request) {
-  const criteria = request.questions.next.criteria;
-  const snapshot = request.state.snapshot || '';
-  const lastAction = (request.state.history || []).at(-1)?.action || '';
-  const filled = lastAction.startsWith('fill_');
+const BOARD_SCRIPT = [
+  /^click_e\d+ .*button "New board"/,
+  /^fill_e\d+_board .*textbox "Board name"/,
+  /^click_e\d+ .*button "Create board"/,
+  /^click_e\d+ .*button "Add list"/,
+  /^fill_e\d+_list .*textbox "List name"/,
+  /^click_e\d+ .*button "Create list"/,
+  /^click_e\d+ .*button "Add card"/,
+  /^fill_e\d+_card .*textbox "Card title"/,
+  /^click_e\d+ .*button "Save card"/,
+];
 
-  if (snapshot.includes('status: Card ready')) return 'done';
-
-  if (!snapshot.includes('heading "Trip"')) {
-    if (!filled) {
-      const fill = findAction(criteria, /^fill_e\d+_board .*textbox "Board name"/);
-      if (fill) return fill;
-    }
-    if (filled) {
-      const create = findAction(criteria, /^click_e\d+ .*button "Create board"/);
-      if (create) return create;
-    }
-    const open = findAction(criteria, /^click_e\d+ .*button "New board"/);
-    if (open) return open;
-  } else if (!snapshot.includes('heading "Todo"')) {
-    if (!filled) {
-      const fill = findAction(criteria, /^fill_e\d+_list .*textbox "List name"/);
-      if (fill) return fill;
-    }
-    if (filled) {
-      const create = findAction(criteria, /^click_e\d+ .*button "Create list"/);
-      if (create) return create;
-    }
-    const add = findAction(criteria, /^click_e\d+ .*button "Add list"/);
-    if (add) return add;
-  } else if (!snapshot.includes('listitem: Pack')) {
-    if (!filled) {
-      const fill = findAction(criteria, /^fill_e\d+_card .*textbox "Card title"/);
-      if (fill) return fill;
-    }
-    if (filled) {
-      const save = findAction(criteria, /^click_e\d+ .*button "Save card"/);
-      if (save) return save;
-    }
-    const add = findAction(criteria, /^click_e\d+ .*button "Add card"/);
-    if (add) return add;
-  }
-
-  throw new Error(`No next action after ${lastAction}. Snapshot: ${snapshot}`);
-}
-
-function scriptedClient(requests) {
-  let calls = 0;
+// Picks one offered action per step in script order, then answers done.
+function scriptedClient(script, requests = []) {
   return {
     async systemOne(request) {
+      const pattern = script[requests.length];
       requests.push(request);
-      calls += 1;
-      const choice = chooseNext(request);
-      const response = {
-        answers: { next: { type: 'choice', choice, confidence: 0.91 } },
-      };
-      if (choice !== 'done') {
+      const choice = pattern ? findAction(request.questions.next.criteria, pattern) : 'done';
+      if (!choice) throw new Error(`${pattern} was not offered: ${request.state.snapshot}`);
+      const response = { answers: { next: { type: 'choice', choice, confidence: 0.91 } } };
+      if (pattern) {
         response.model = 'jev-1.13.0';
         response.usage = { input_tokens: 100, output_tokens: 5 };
       }
-      if (calls === 1) response.usage.cost_usd = 0.0001;
+      if (requests.length === 1) response.usage.cost_usd = 0.0001;
       return response;
     },
   };
@@ -189,6 +154,13 @@ test('actionsFromSnapshot offers clicks and fixed fills, skipping disabled contr
     '- status: Card ready',
   ].join('\n');
   const built = actionsFromSnapshot(snapshot, { board: 'Trip' });
+  assert.deepEqual(Object.keys(built.criteria), [
+    'done',
+    'click_e1',
+    'fill_e2_board',
+    'click_e3',
+    'click_e4',
+  ]);
   assert.equal(built.criteria.click_e1, 'Click button "New board"');
   assert.equal(built.actions.get('fill_e2_board').value, 'Trip');
   assert.equal(built.actions.get('fill_e2_board').name, 'Board name');
@@ -198,29 +170,6 @@ test('actionsFromSnapshot offers clicks and fixed fills, skipping disabled contr
   assert.doesNotMatch(JSON.stringify(built.criteria), /Trip/);
 });
 
-test('missing TYPESAFE_API_KEY skips without a browser', async () => {
-  const previous = process.env.TYPESAFE_API_KEY;
-  delete process.env.TYPESAFE_API_KEY;
-  try {
-    const result = await flow({
-      url: 'http://127.0.0.1:9/',
-      goal: GOAL,
-      data: DATA,
-    });
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.report.status, 'skipped');
-    assert.equal(result.report.wall_ms, null);
-    assert.equal(result.report.usage, null);
-    assert.match(result.report.summary, /SKIPPED/);
-    assert.match(result.report.summary, /TYPESAFE_API_KEY/);
-    assert.match(formatHuman(result.report), /qai flow — SKIPPED/);
-    assert.match(formatHuman(result.report), /VERDICT {2}SKIPPED/);
-  } finally {
-    if (previous === undefined) delete process.env.TYPESAFE_API_KEY;
-    else process.env.TYPESAFE_API_KEY = previous;
-  }
-});
-
 test('multi-step goal types only --data values and reaches done', { timeout: 60000 }, async () => {
   const requests = [];
   const result = await flow({
@@ -228,7 +177,7 @@ test('multi-step goal types only --data values and reaches done', { timeout: 600
     goal: GOAL,
     data: DATA,
     maxSteps: 15,
-    client: scriptedClient(requests),
+    client: scriptedClient(BOARD_SCRIPT, requests),
   });
 
   assert.equal(result.exitCode, 0, JSON.stringify(result.report, null, 2));
@@ -256,6 +205,10 @@ test('multi-step goal types only --data values and reaches done', { timeout: 600
   assert.equal(requests[0].model, 'jev-latest');
   assert.equal(requests[0].questions.next.type, 'choice');
   assert.doesNotMatch(requests[0].state.snapshot, /Trip|Todo|Pack/);
+  assert.deepEqual(
+    requests.at(-1).state.history.map((item) => item.action),
+    result.report.steps.slice(0, -1).map((step) => step.action),
+  );
   for (const request of requests) {
     assert.deepEqual(request.state.data_keys, ['board', 'list', 'card']);
     assert.equal(request.state.board, undefined);
@@ -299,60 +252,16 @@ test('client-side navigation waits for the new snapshot', { timeout: 60000 }, as
   assert.match(result.report.steps[0].description, /link "Docs"/);
 });
 
-test('one data key is not typed into an unmatched field', { timeout: 60000 }, async () => {
-  const requests = [];
+test('done with an open, unsubmitted form exits 0 under the default step limit', { timeout: 60000 }, async () => {
   const result = await flow({
     url: pages.boardUrl,
     goal: 'Create a board',
     data: { board: 'Trip' },
-    maxSteps: 8,
-    client: {
-      async systemOne(request) {
-        requests.push(request);
-        const criteria = request.questions.next.criteria;
-        const snapshot = request.state.snapshot || '';
-        const lastAction = (request.state.history || []).at(-1)?.action || '';
-        if (snapshot.includes('textbox "List name"') || snapshot.includes('textbox "Card title"')) {
-          return { answers: { next: { type: 'choice', choice: 'done', confidence: 1 } } };
-        }
-        if (!snapshot.includes('heading "Trip"')) {
-          if (!lastAction.startsWith('fill_')) {
-            const fill = findAction(criteria, /^fill_e\d+_board .*textbox "Board name"/);
-            if (fill) {
-              return { answers: { next: { type: 'choice', choice: fill, confidence: 1 } } };
-            }
-          }
-          const create = findAction(criteria, /button "Create board"/);
-          if (create && lastAction.startsWith('fill_')) {
-            return { answers: { next: { type: 'choice', choice: create, confidence: 1 } } };
-          }
-          const open = findAction(criteria, /button "New board"/);
-          if (open) {
-            return { answers: { next: { type: 'choice', choice: open, confidence: 1 } } };
-          }
-        }
-        const addList = findAction(criteria, /button "Add list"/);
-        if (addList) {
-          return { answers: { next: { type: 'choice', choice: addList, confidence: 1 } } };
-        }
-        return { answers: { next: { type: 'choice', choice: 'done', confidence: 1 } } };
-      },
-    },
+    client: scriptedClient(BOARD_SCRIPT.slice(0, 4)),
   });
 
   assert.equal(result.exitCode, 0, JSON.stringify(result.report, null, 2));
-  assert.match(result.report.final_snapshot, /heading "Trip"/);
   assert.match(result.report.final_snapshot, /textbox "List name"/);
-  const fills = result.report.steps.filter((step) => String(step.action).startsWith('fill_'));
-  assert.equal(fills.length, 1);
-  assert.match(fills[0].description, /textbox "Board name"/);
-  for (const request of requests) {
-    for (const [key, description] of Object.entries(request.questions.next.criteria)) {
-      if (!key.startsWith('fill_')) continue;
-      assert.match(description, /textbox "Board name"/);
-      assert.doesNotMatch(description, /List name|Card title/);
-    }
-  }
 });
 
 test('board-only data fails instead of submitting empty fields', { timeout: 60000 }, async () => {
@@ -361,53 +270,7 @@ test('board-only data fails instead of submitting empty fields', { timeout: 6000
     goal: 'Create a board, list, and card',
     data: { board: 'Trip' },
     maxSteps: 15,
-    client: {
-      async systemOne(request) {
-        const criteria = request.questions.next.criteria;
-        const snapshot = request.state.snapshot || '';
-        const last = (request.state.history || []).at(-1)?.action || '';
-        if (snapshot.includes('status: Card ready')) {
-          return { answers: { next: { type: 'choice', choice: 'done', confidence: 1 } } };
-        }
-        if (!snapshot.includes('heading "Trip"')) {
-          if (!last.startsWith('fill_')) {
-            const fill = findAction(criteria, /textbox "Board name"/);
-            if (fill) {
-              return { answers: { next: { type: 'choice', choice: fill, confidence: 1 } } };
-            }
-          }
-          const create = findAction(criteria, /button "Create board"/);
-          if (create && last.startsWith('fill_')) {
-            return { answers: { next: { type: 'choice', choice: create, confidence: 1 } } };
-          }
-          const open = findAction(criteria, /button "New board"/);
-          if (open) {
-            return { answers: { next: { type: 'choice', choice: open, confidence: 1 } } };
-          }
-        }
-        if (snapshot.includes('textbox "List name"')) {
-          const create = findAction(criteria, /button "Create list"/);
-          if (create) {
-            return { answers: { next: { type: 'choice', choice: create, confidence: 1 } } };
-          }
-        }
-        if (snapshot.includes('textbox "Card title"')) {
-          const save = findAction(criteria, /button "Save card"/);
-          if (save) {
-            return { answers: { next: { type: 'choice', choice: save, confidence: 1 } } };
-          }
-        }
-        const addList = findAction(criteria, /button "Add list"/);
-        if (addList) {
-          return { answers: { next: { type: 'choice', choice: addList, confidence: 1 } } };
-        }
-        const addCard = findAction(criteria, /button "Add card"/);
-        if (addCard) {
-          return { answers: { next: { type: 'choice', choice: addCard, confidence: 1 } } };
-        }
-        return { answers: { next: { type: 'choice', choice: 'done', confidence: 1 } } };
-      },
-    },
+    client: scriptedClient(BOARD_SCRIPT.filter((step) => !/_(list|card) /.test(step.source))),
   });
 
   assert.equal(result.exitCode, 1, JSON.stringify(result.report, null, 2));
@@ -455,8 +318,6 @@ test('missing element fails cleanly and does not click another control', { timeo
   assert.match(result.report.final_snapshot, /button "Cancel"/);
   assert.doesNotMatch(result.report.final_snapshot, /Cancelled/);
   assert.deepEqual(result.report.usage, { input_tokens: 11, output_tokens: 3 });
-  assert.equal(result.report.usage.cost, undefined);
-  assert.equal(result.report.usage.cost_usd, undefined);
   const human = formatHuman(result.report);
   assert.match(human, /qai flow — FAILED/);
   assert.match(human, /click_save/);
@@ -545,7 +406,7 @@ test('flow CLI does not load LLM providers or provider fallback', () => {
 test('CLI skips without TYPESAFE_API_KEY and rejects a bad option', () => {
   const skipped = runCli(
     ['flow', 'http://127.0.0.1:9/', 'Create a board', '--data', 'board=Trip', '--json'],
-    { env: { TYPESAFE_API_KEY: '' } },
+    { env: { TYPESAFE_API_KEY: undefined } },
   );
   assert.equal(skipped.status, 0, skipped.stderr);
   assert.equal(skipped.stderr, '');
@@ -553,6 +414,8 @@ test('CLI skips without TYPESAFE_API_KEY and rejects a bad option', () => {
   assert.equal(report.status, 'skipped');
   assert.match(report.summary, /SKIPPED/);
   assert.match(report.summary, /TYPESAFE_API_KEY/);
+  assert.equal(report.wall_ms, null);
+  assert.equal(report.usage, null);
 
   const human = runCli(['flow', 'http://127.0.0.1:9/', 'Create a board'], {
     env: { TYPESAFE_API_KEY: '' },

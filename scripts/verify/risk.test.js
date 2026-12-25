@@ -39,26 +39,7 @@ function commitFile(repo, filePath, contents, message) {
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
   fs.writeFileSync(fullPath, contents);
   execFileSync('git', ['add', filePath], { cwd: repo });
-  execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], {
-    cwd: repo,
-    env: {
-      ...process.env,
-      GIT_AUTHOR_DATE: '2026-01-02T00:00:00Z',
-      GIT_COMMITTER_DATE: '2026-01-02T00:00:00Z',
-      GIT_AUTHOR_NAME: 'QAI Test',
-      GIT_AUTHOR_EMAIL: 'qai-test@example.test',
-      GIT_COMMITTER_NAME: 'QAI Test',
-      GIT_COMMITTER_EMAIL: 'qai-test@example.test',
-    },
-  });
-}
-
-function mockClient(handler) {
-  return {
-    async systemOne(request) {
-      return handler(request);
-    },
-  };
+  execFileSync('git', ['commit', '-q', '-m', message], { cwd: repo });
 }
 
 test('questions mix score, noul, and choice', () => {
@@ -216,27 +197,6 @@ test('empty diff is auto-ok without a TypeSafe client or key', async () => {
   }
 });
 
-test('missing TYPESAFE_API_KEY skips live judgment when a diff exists', async () => {
-  const { repo, sha } = createRepo();
-  try {
-    commitFile(repo, 'app.js', 'console.log(1);\n', 'add app');
-    const previous = process.env.TYPESAFE_API_KEY;
-    delete process.env.TYPESAFE_API_KEY;
-    try {
-      const result = await risk({ repoPath: repo, base: sha });
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.report.gate, 'skipped');
-      assert.match(result.report.summary, /TYPESAFE_API_KEY/);
-      assert.equal(result.report.stats.filesChanged, 1);
-    } finally {
-      if (previous === undefined) delete process.env.TYPESAFE_API_KEY;
-      else process.env.TYPESAFE_API_KEY = previous;
-    }
-  } finally {
-    cleanupRepo(repo);
-  }
-});
-
 test('risk scores a collected diff through one mocked systemOne call', async () => {
   const { repo, sha } = createRepo();
   try {
@@ -245,14 +205,16 @@ test('risk scores a collected diff through one mocked systemOne call', async () 
     const result = await risk({
       repoPath: repo,
       base: sha,
-      client: mockClient((request) => {
-        captured = request;
-        return {
-          model: 'jev-latest',
-          answers: answers(),
-          usage: { input_tokens: 12, output_tokens: 4 },
-        };
-      }),
+      client: {
+        async systemOne(request) {
+          captured = request;
+          return {
+            model: 'jev-latest',
+            answers: answers(),
+            usage: { input_tokens: 12, output_tokens: 4 },
+          };
+        },
+      },
     });
     assert.equal(result.exitCode, 0);
     assert.equal(result.report.gate, 'auto-ok');
@@ -284,12 +246,13 @@ test('CLI skips without TYPESAFE_API_KEY and documents the key in help', () => {
   try {
     commitFile(repo, 'app.js', 'console.log(1);\n', 'add app');
     const result = runCli(['risk', '--base', sha, '--repo', repo, '--json'], {
-      env: { TYPESAFE_API_KEY: '' },
+      env: { TYPESAFE_API_KEY: undefined },
     });
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(result.stdout);
     assert.equal(report.gate, 'skipped');
     assert.match(report.summary, /TYPESAFE_API_KEY/);
+    assert.equal(report.stats.filesChanged, 1);
   } finally {
     cleanupRepo(repo);
   }

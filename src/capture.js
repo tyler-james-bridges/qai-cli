@@ -8,6 +8,8 @@ const VIEWPORTS = {
   mobile: { width: 375, height: 667 },
 };
 
+const NETWORK_IDLE_TIMEOUT_MS = 10000;
+
 /**
  * Capture page data for QA analysis
  * @param {string} url - URL to test
@@ -80,10 +82,11 @@ async function capturePage(url, options = {}) {
 
     // Navigate to the page
     console.log(`Navigating to ${url}...`);
-    await page.goto(url, {
-      waitUntil: 'networkidle',
-      timeout,
-    });
+    await page.goto(url, { waitUntil: 'load', timeout });
+    // Long-polling and streaming pages never go idle. Capture them as loaded.
+    await page
+      .waitForLoadState('networkidle', { timeout: NETWORK_IDLE_TIMEOUT_MS })
+      .catch(() => console.warn('Network still busy; capturing the page as loaded'));
 
     // Get page title
     captureData.pageTitle = await page.title();

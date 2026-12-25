@@ -104,9 +104,14 @@ Respond with ONLY the JSON, no markdown code blocks.`;
   }
 
   /**
-   * Parse LLM response into structured report
+   * Parse LLM response into structured report.
+   * Throws when the reply is not complete JSON or lacks the findings list, so a
+   * malformed or cut-off reply can never be reported as "no findings".
+   * @param {string} response - Raw model reply
+   * @param {'bugs' | 'issues'} findingsKey - Array the reply must contain
    */
-  parseResponse(response) {
+  parseResponse(response, findingsKey) {
+    let report;
     try {
       let jsonStr = response.trim();
 
@@ -115,17 +120,23 @@ Respond with ONLY the JSON, no markdown code blocks.`;
         jsonStr = jsonStr.replace(/```json?\n?/g, '').replace(/```\n?$/g, '');
       }
 
-      return JSON.parse(jsonStr);
+      report = JSON.parse(jsonStr);
     } catch (error) {
-      return {
-        summary: 'Failed to parse LLM response',
-        bugs: [],
-        score: null,
-        recommendations: [],
-        raw_response: response,
-        parse_error: error.message,
-      };
+      // Leave the reply text out: provider fallback and CI match on error messages.
+      throw new Error(
+        `Unreadable model reply (${response.length} characters): it was cut off or is not JSON. ` +
+          'No findings could be read, so this is not a clean result.',
+        { cause: error },
+      );
     }
+
+    if (!Array.isArray(report?.[findingsKey])) {
+      throw new Error(
+        `Unreadable model reply: the JSON has no "${findingsKey}" list. ` +
+          'No findings could be read, so this is not a clean result.',
+      );
+    }
+    return report;
   }
 
   /**

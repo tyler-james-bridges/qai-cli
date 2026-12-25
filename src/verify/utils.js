@@ -1,4 +1,26 @@
+const { execFileSync } = require('child_process');
 const crypto = require('crypto');
+
+/** Run Git without reading the user's system or global configuration. */
+function runGit(args, cwd, options = {}) {
+  return execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 10000,
+    ...options,
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      LANG: process.env.LANG,
+      LC_ALL: process.env.LC_ALL,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+      GIT_OPTIONAL_LOCKS: '0',
+      GIT_TERMINAL_PROMPT: '0',
+    },
+  });
+}
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -85,5 +107,6 @@ module.exports = {
   isPlainObject,
   parseDuration,
   parseTimestamp,
+  runGit,
   sha256,
 };

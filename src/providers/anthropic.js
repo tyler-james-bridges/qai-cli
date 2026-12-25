@@ -52,7 +52,7 @@ class AnthropicProvider extends BaseProvider {
       .map((block) => block.text)
       .join('\n');
 
-    return this.parseResponse(responseText);
+    return this.parseResponse(responseText, 'bugs');
   }
 
   async generateTests(prompt) {
@@ -87,7 +87,7 @@ class AnthropicProvider extends BaseProvider {
       .map((block) => block.text)
       .join('\n');
 
-    return this.parseResponse(responseText);
+    return this.parseResponse(responseText, 'issues');
   }
 }
 

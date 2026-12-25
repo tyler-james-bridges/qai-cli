@@ -42,7 +42,7 @@ class OllamaProvider extends BaseProvider {
     }
 
     const data = await response.json();
-    return this.parseResponse(data.response || '');
+    return this.parseResponse(data.response || '', 'bugs');
   }
   async generateTests(prompt) {
     const response = await fetch(`${this.baseUrl}/api/generate`, {
@@ -87,7 +87,7 @@ class OllamaProvider extends BaseProvider {
     }
 
     const data = await response.json();
-    return this.parseResponse(data.response || '');
+    return this.parseResponse(data.response || '', 'issues');
   }
 }
 

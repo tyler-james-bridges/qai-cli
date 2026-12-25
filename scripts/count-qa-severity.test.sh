@@ -71,6 +71,9 @@ cat >"$tmp/placeholder.md" <<'EOF'
 
 ## Bugs Found
 
+- **Critical**: Site is broken
+- **High**: Core flow is blocked
+
 **Severity:** [critical|high|medium|low]
 Write exactly one of those words: critical, high, medium, or low.
 
@@ -137,11 +140,6 @@ echo
 echo "=== placeholder line is not a finding ==="
 run_new "$tmp/placeholder.md"
 expect placeholder 0 0 0
-
-echo
-echo "=== template file itself ==="
-run_new "$root/.claude/qa-engineer-prompt.md"
-expect template 0 0 0
 
 echo
 echo "=== no severity words (old grep -c || echo 0) ==="

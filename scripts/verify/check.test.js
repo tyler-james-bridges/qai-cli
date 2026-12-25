@@ -229,6 +229,31 @@ test('bare site probes /api/health and passes if health JSON is operational', as
   assert.equal(result.report.criteria[0].evidence.length, 2);
 });
 
+test('bare site probes run together and keep their report order', async () => {
+  const canary = loadLiveStack('canary-health.json');
+  let healthRequested;
+  const health = new Promise((resolve, reject) => {
+    healthRequested = resolve;
+    setTimeout(() => reject(new Error('second probe waited for the first')), 1000).unref();
+  });
+  const result = await check({
+    url: 'https://canary.0x402.sh',
+    fetchImpl: async (url) => {
+      if (url.includes('/api/health')) {
+        healthRequested();
+        return responseFromFixture(canary);
+      }
+      await health;
+      return responseFromFixture({ url, status: 200, contentType: 'text/html', body: null });
+    },
+    now: NOW,
+  });
+  const [page, api] = result.report.criteria[0].evidence;
+  assert.equal(page.status, 'needs_human_review');
+  assert.match(page.reason, /HTML where JSON health was expected/);
+  assert.equal(api.status, 'pass');
+});
+
 test('check CLI passes recorded canary health JSON', () => {
   const recorded = loadLiveStack('canary-health.json');
   const result = runCheckCli(['check', recorded.url, '--json'], { [recorded.url]: recorded });

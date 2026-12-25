@@ -2,6 +2,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { VerificationInputError, VerificationRuntimeError } = require('./verify/errors');
+const { runGit } = require('./verify/utils');
 const { MODEL, createClient, readApiKey } = require('./typesafe');
 
 const DEFAULT_BASE = 'main';
@@ -107,29 +108,6 @@ function parseRiskArgs(argv) {
   return options;
 }
 
-function gitEnv() {
-  return {
-    PATH: process.env.PATH,
-    HOME: process.env.HOME,
-    LANG: process.env.LANG,
-    LC_ALL: process.env.LC_ALL,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_OPTIONAL_LOCKS: '0',
-    GIT_TERMINAL_PROMPT: '0',
-  };
-}
-
-function git(args, cwd) {
-  return execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 30000,
-    maxBuffer: 10 * 1024 * 1024,
-    env: gitEnv(),
-  });
-}
-
 function looksLikeTest(filePath) {
   return /\.(test|spec)\.[^.]+$/.test(filePath) || /(^|\/)(__tests__|tests?)\//.test(filePath);
 }
@@ -183,7 +161,11 @@ function collectDiff({ pr, base, repoPath }) {
         maxBuffer: 10 * 1024 * 1024,
       });
     } else {
-      raw = git(['diff', `${base}...HEAD`], repoPath);
+      // The repository's own config can also name an external diff or text conversion program.
+      raw = runGit(['diff', '--no-ext-diff', '--no-textconv', `${base}...HEAD`], repoPath, {
+        timeout: 30000,
+        maxBuffer: 10 * 1024 * 1024,
+      });
     }
   } catch (error) {
     const detail = error.stderr ? String(error.stderr).trim() : error.message;

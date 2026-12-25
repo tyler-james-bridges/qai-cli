@@ -1,4 +1,8 @@
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('util');
+
+// Half the range of Date, so any four-digit-year timestamp plus a duration stays valid.
+const MAX_DURATION_MS = 4.32e15;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -29,7 +33,8 @@ function parseDuration(value) {
     h: 60 * 60 * 1000,
     d: 24 * 60 * 60 * 1000,
   };
-  return Number(match[1]) * multipliers[match[2]];
+  const duration = Number(match[1]) * multipliers[match[2]];
+  return duration <= MAX_DURATION_MS ? duration : null;
 }
 
 function isFullSha(value) {
@@ -51,7 +56,7 @@ function getJsonPath(value, jsonPath) {
 }
 
 function deepEqual(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return isDeepStrictEqual(left, right);
 }
 
 function escapeRegExp(value) {

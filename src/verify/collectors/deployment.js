@@ -22,6 +22,7 @@ async function collectDeployment(check, context) {
   }
   if (!deployment.locator) unknowns.push('Immutable deployment locator is missing.');
   if (!deployment.sha) unknowns.push('Deployment SHA is missing.');
+  else if (typeof deployment.sha !== 'string') unknowns.push('Deployment SHA is not text.');
   else if (deployment.sha.toLowerCase() !== context.contract.revision.toLowerCase()) {
     contradictions.push(`deployment SHA is ${deployment.sha}`);
   }

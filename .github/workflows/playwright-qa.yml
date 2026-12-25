@@ -60,8 +60,11 @@ jobs:
       - name: Run Playwright tests
         id: playwright
         run: |
-          # Run tests with HTML reporter, continue even if tests fail
-          ${{ inputs.test_command }} --reporter=html,json || true
+          # Keep going when tests fail so the results are posted. The last step fails the job.
+          export PLAYWRIGHT_JSON_OUTPUT_NAME="$PWD/test-results.json"
+          exit_code=0
+          bash -e -c "$(printf '%s' "$TEST_COMMAND") --reporter=html,json" || exit_code=$?
+          echo "exit_code=$exit_code" >> "$GITHUB_OUTPUT"
 
           # Check if report was generated
           if [ -d "playwright-report" ]; then
@@ -86,6 +89,7 @@ jobs:
           fi
         working-directory: ${{ inputs.working_directory }}
         env:
+          TEST_COMMAND: ${{ inputs.test_command }}
           PLAYWRIGHT_BASE_URL: ${{ inputs.preview_url }}
 
       - name: Checkout qai-cli
@@ -106,7 +110,7 @@ jobs:
         if: ${{ inputs.preview_url != '' }}
         run: |
           cd _qai
-          node src/index.js
+          node src/index.js scan
         env:
           URL: ${{ inputs.preview_url }}
           VIEWPORTS: desktop,mobile
@@ -217,7 +221,10 @@ jobs:
             }
 
       - name: Fail if tests failed
-        if: steps.playwright.outputs.failed != '0' && steps.playwright.outputs.failed != ''
+        if: steps.playwright.outputs.exit_code != '0'
+        env:
+          EXIT_CODE: ${{ steps.playwright.outputs.exit_code }}
+          FAILED: ${{ steps.playwright.outputs.failed }}
         run: |
-          echo "❌ ${{ steps.playwright.outputs.failed }} test(s) failed"
+          echo "::error::Playwright tests failed (exit code $EXIT_CODE, failed tests: ${FAILED:-unknown})"
           exit 1

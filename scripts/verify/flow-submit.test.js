@@ -90,3 +90,65 @@ test('an agent cannot declare success after the server rejects the write', async
   assert.match(run.report.error, /HTTP 422/);
   assert.equal(run.offered.length, 1);
 });
+
+const phone = '<input aria-label="Phone" name="phone" oninput="this.value = ' +
+  'this.value.replace(/^(\\d{3})(\\d{3})(\\d{4})$/, \'($1) $2-$3\')">';
+
+test('a value the app reformats after a fill still submits', async t => {
+  const run = await exercise(t, {
+    fields: phone + '<input aria-label="Email" name="email" onblur="this.value=this.value.toLowerCase()">',
+    data: { phone: '5551234567', email: 'Me@Example.com' },
+    choices: ['fill_e1', 'fill_e2', 'click', 'done'],
+  });
+  assert.equal(run.exitCode, 0, run.report.summary);
+  assert.deepEqual(run.posts, ['phone=%28555%29+123-4567&email=me%40example.com']);
+});
+
+test('a prefill that differs only in format is still corrected first', async t => {
+  const run = await exercise(t, {
+    fields: '<input aria-label="Card title" name="card" value="pack">',
+    choices: ['click', 'fill', 'click', 'done'],
+  });
+  assert.equal(run.report.steps[0].blocked, true);
+  assert.deepEqual(run.posts, ['card=Pack']);
+});
+
+test('a value the app keeps replacing stops after one refill', async t => {
+  const cases = [['Pack', 'Wrong'], ['1.5', '15'], ['-5', '5']];
+  await Promise.all(cases.map(async ([value, replaced]) => {
+    const run = await exercise(t, {
+      fields: `<input aria-label="Card title" name="card" oninput="this.value='${replaced}'">`,
+      data: { card: value }, choices: ['fill', 'click', 'fill', 'click', 'done'],
+    });
+    assert.deepEqual(run.posts, []);
+    assert.equal(run.exitCode, 1);
+    assert.match(run.report.error, /changed the value/);
+  }));
+});
+
+test('the more specific data key wins for a field that matches two', async t => {
+  const run = await exercise(t, {
+    fields: '<input aria-label="Email" name="a"><input aria-label="Confirm email" name="b">',
+    data: { email: 'one', 'confirm-email': 'two' },
+    choices: ['fill_e1_email', 'fill_e2_confirm-email', 'click', 'done'],
+  });
+  assert.equal(run.exitCode, 0, run.report.summary);
+  assert.deepEqual(run.posts, ['a=one&b=two']);
+});
+
+test('two unrelated matching keys need an explicit fill', async t => {
+  const fields = '<input aria-label="Email address" name="a">';
+  const data = { email: 'one', address: 'two' };
+  const filled = await exercise(t, { fields, data, choices: ['fill_e1_email', 'click', 'done'] });
+  assert.deepEqual(filled.posts, ['a=one']);
+  const guess = await exercise(t, { fields, data, choices: ['click', 'done'] });
+  assert.deepEqual(guess.posts, []);
+  assert.match(guess.report.error, /ambiguous data/);
+});
+
+test('an unnamed optional field does not block the submit', async t => {
+  const run = await exercise(t, { fields: title + '<input name="note">',
+    choices: ['fill', 'click', 'done'] });
+  assert.equal(run.exitCode, 0, run.report.summary);
+  assert.deepEqual(run.posts, ['card=Pack&note=']);
+});

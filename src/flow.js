@@ -403,9 +403,34 @@ function locatorFor(page, spec) {
     .nth(spec.nth);
 }
 
+// "email" also matches "Confirm email". Drop a key when another match contains it.
+function matchingKeys(name, data) {
+  const keys = Object.keys(data).filter(key => fieldMatchesKey(name, key));
+  const inside = (key, other) => fieldMatchesKey(other.replace(/[_-]+/g, ' '), key);
+  return keys.filter(key => !keys.some(other =>
+    other !== key && inside(key, other) && !inside(other, key)));
+}
+
+// Apps reformat input: case, spaces, phone punctuation. A decimal point or a
+// leading minus changes the value, so keep those.
+function sameContent(a, b) {
+  const [left, right] = [a, b].map(value => value.trim().toLowerCase()
+    .replace(/^-(?=[\d.])/, 'minus').replace(/[^\p{L}\p{M}\p{N}.]/gu, ''));
+  return left !== '' && left === right;
+}
+
+async function findFill(fills, field) {
+  for (const fill of fills.toReversed()) {
+    // A handle from before a navigation cannot be the current field.
+    const same = await field.evaluate((el, prior) => el === prior, fill.handle).catch(() => false);
+    if (same) return fill;
+  }
+  return null;
+}
+
 // Form ownership can cross DOM subtrees. Check the live controls even if a
 // field was outside the model's truncated snapshot or changed after a fill.
-async function checkSubmit(page, button, data, actions) {
+async function checkSubmit(page, button, data, actions, fills) {
   const submits = await button.evaluate(el => el.form != null &&
     (el.tagName === 'BUTTON' || el.tagName === 'INPUT') &&
     (el.type === 'submit' || el.type === 'image'));
@@ -422,16 +447,21 @@ async function checkSubmit(page, button, data, actions) {
       const field = fields.nth(index);
       const first = (await field.ariaSnapshot()).split('\n')[0];
       const name = unescapeName(ELEMENT_LINE.exec(first)?.[3] || '');
-      if (!name) throw new Error(`Cannot submit: unnamed ${role}.`);
-      const keys = Object.keys(data).filter(key => fieldMatchesKey(name, key));
+      if (!name) continue;
+      const keys = matchingKeys(name, data);
       if (!keys.length) {
         missing.push({ role, name });
         continue;
       }
-      if (keys.length !== 1) throw new Error(`Cannot submit: ambiguous data for ${name}.`);
-      const [key] = keys;
+      const fill = await findFill(fills, field);
+      const key = keys.length === 1 ? keys[0] : keys.find(match => match === fill?.key);
+      if (!key) throw new Error(`Cannot submit: ambiguous data for ${name}.`);
       const value = await field.evaluate(el => 'value' in el ? el.value : el.innerText);
       if (value === data[key]) continue;
+      if (fill?.key === key) {
+        if (sameContent(value, data[key])) continue;
+        if (fill.repair) throw new Error(`Cannot submit: the page changed the value of ${name}.`);
+      }
       if (repair) continue;
       const candidates = [...actions.values()].filter(action => action.type === 'fill' &&
         action.role === role && action.name === name && action.key === key);
@@ -485,6 +515,7 @@ async function clickAndObserve(page, element, before) {
 
 async function runSteps(page, client, options, report, create) {
   const history = [];
+  const fills = [];
   let pending = null;
 
   for (let index = 0; index < options.maxSteps; index += 1) {
@@ -587,7 +618,7 @@ async function runSteps(page, client, options, report, create) {
         throw new Error('The pending action changed forms.');
       }
       if (spec.type === 'click') {
-        const repair = await checkSubmit(page, element, options.data, built.actions);
+        const repair = await checkSubmit(page, element, options.data, built.actions, fills);
         if (repair) {
           const { name, key } = repair.action;
           const reason = `Submit blocked: ${name} does not match --data ${key}.`;
@@ -604,6 +635,7 @@ async function runSteps(page, client, options, report, create) {
         pending = null;
       } else if (spec.type === 'fill' && typeof spec.value === 'string') {
         await element.fill(spec.value);
+        fills.push({ handle: element, key: spec.key, repair: Boolean(pending?.repair) });
         if (pending) pending.repair = null;
         await waitForSettle(page, built.text);
       } else {

@@ -296,7 +296,7 @@ The example signs in a test user and exposes a read route only on its temporary 
 
 `qai flow` opens a URL in Playwright and asks Jev for one action at a time. Jev chooses a named control from the accessibility snapshot or reports `done`. A fill uses a fixed `--data` value whose key matches the field's accessible name (`board` matches "Board name", not "List name").
 
-Before clicking a native submit button, QAI checks the current values of enabled, accessible textboxes, search boxes, and combo boxes belonging to that form. Missing or ambiguous keys stop the run. A mismatched value blocks the click. Jev can fill the field or stop. After a correction, Jev must choose the submit action again. QAI rechecks the values before the click. Each choice counts toward `--max-steps`.
+Before clicking a native submit button, QAI checks the current values of enabled, accessible textboxes, search boxes, and combo boxes belonging to that form. Missing or ambiguous keys stop the run. The most specific matching key wins, and fields without an accessible name are not checked. A mismatched value blocks the click. After a fill, QAI accepts a value the page only reformatted, such as `(555) 123-4567` for `5551234567`. Jev can fill the field once more or stop. After a correction, Jev must choose the submit action again. QAI rechecks the values before the click. Each choice counts toward `--max-steps`.
 
 An observed HTTP 4xx or 5xx on a main-frame navigation POST stops the run without a retry. This check does not cover background API calls. `done` records the agent's judgment.
 

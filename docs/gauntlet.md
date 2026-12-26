@@ -1,6 +1,6 @@
 # Reproduce an agent decision
 
-From a QAI checkout with Node 20 or later, run `npm ci` once. The Gauntlet uses a fixed lab catalog with whole-dollar prices. Each supplier charges freight once per component order. Each seat needs a computer, a monitor with a matching connector, and a USB input kit.
+From a QAI checkout with Node 20.19 or later, run `npm ci` once. The Gauntlet uses a fixed lab catalog with whole-dollar prices. Each supplier charges freight once per component order. Each seat needs a computer, a monitor with a matching connector, and a USB input kit.
 
 ```sh
 node src/index.js gauntlet --fault stockout,lost-ack --out lab

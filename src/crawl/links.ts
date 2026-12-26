@@ -36,10 +36,18 @@ async function head(url: URL, seed: URL): Promise<Status> {
   }
 }
 
-export async function linkStatuses(pages: Page[], seed: URL, checkExternal: boolean) {
+export async function linkStatuses(
+  pages: Page[],
+  seed: URL,
+  checkExternal: boolean,
+  requiredLink?: URL,
+) {
   const statuses = new Map<string, Status>();
   for (const page of pages) statuses.set(page.finalUrl, page.status);
   for (const page of pages) statuses.set(page.url, page.status);
+  // A scraped page can have followed redirects. Require a direct observation,
+  // and only issue a HEAD if this exact URL actually occurs in the link list.
+  if (requiredLink) statuses.delete(requiredLink.href);
   const pending = new Set<string>();
   for (const page of pages) {
     for (const link of page.links) {

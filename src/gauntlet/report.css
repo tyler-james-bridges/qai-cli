@@ -1,0 +1,83 @@
+*{box-sizing:border-box}
+:root{--ink:var(--foreground,#181c1e);--quiet:var(--muted-foreground,#545d61);
+  --line:var(--border,#d6dad8);--paper:var(--background,#fafaf8);
+  --ok:var(--success,#087350);--no:var(--destructive,#b5301d);--ask:var(--warning,#8a5000);
+  --mono:var(--font-mono,ui-monospace,monospace)}
+body{max-width:1080px;margin:auto;color:var(--ink);font:16px/1.45 var(--font-sans,system-ui);
+  letter-spacing:-.016em;font-variant-numeric:tabular-nums}
+header,.meta,.bar,.inputs,.faults label{display:flex;align-items:center;gap:12px}
+header{padding-block:18px;border-bottom:1px solid var(--line);font-weight:550;letter-spacing:-.025em}
+header b{font-size:26px;line-height:.9;font-weight:820;letter-spacing:-.055em;
+  padding-right:16px;border-right:1px solid var(--line)}
+header span,.meta span,footer,#changes{font-size:13px;color:var(--quiet);letter-spacing:0}
+header span{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:22px 5%;padding:28px 0}
+section,form{min-width:0}h1,h2,p{margin:0}h2{font-size:17px;letter-spacing:-.025em}
+.meta{justify-content:space-between;flex-wrap:wrap;gap:6px}
+#result{--tone:var(--quiet)}#result[data-state=pass]{--tone:var(--ok)}
+#result[data-state=fail]{--tone:var(--no)}#result[data-state=needs_human_review]{--tone:var(--ask)}
+strong{color:var(--tone);font:650 14px var(--mono);letter-spacing:.045em;text-transform:uppercase}
+h1{font-size:clamp(34px,5vw,56px);line-height:1.06;letter-spacing:-.052em;margin:14px 0}
+#reason{font-size:18px;max-width:46ch;min-height:2.9em;text-wrap:pretty}
+#room{margin:12px 0 16px;--iso-surface:var(--paper);--iso-ink:var(--ink);
+  --edge:color-mix(in srgb,var(--iso-ink) 52%,var(--iso-surface));
+  --etch:color-mix(in srgb,var(--iso-ink) 28%,var(--iso-surface));
+  --front:color-mix(in srgb,var(--iso-ink) 3%,var(--iso-surface));
+  --side:color-mix(in srgb,var(--iso-ink) 7%,var(--iso-surface))}
+#room svg{display:block;width:100%;max-height:230px;stroke:var(--edge);fill:var(--iso-surface);
+  stroke-linejoin:round;stroke-linecap:round}
+#room path{vector-effect:non-scaling-stroke;stroke-width:1.15}
+#room .front{fill:var(--front)}#room .side{fill:var(--side)}
+#room .etch,#room .inset,#room .port,#room .key{stroke:var(--etch);fill:none}
+#room .port{fill:var(--side)}#room .signal{fill:var(--etch);stroke:var(--etch)}
+#room .tick{display:none;fill:none}
+#room [data-stage=Recorded]{--iso-accent:var(--ok)}
+#room [data-stage=Unconfirmed]{--iso-accent:var(--ask)}
+#room [data-stage=Unconfirmed] .inset{stroke-dasharray:4 3}
+#room [data-stage=Recorded] .tick{display:block;stroke:var(--iso-accent)}
+#room :is([data-stage=Recorded],[data-stage=Unconfirmed]) :is(.inset,.screen,.space){
+  fill:color-mix(in srgb,var(--iso-accent) 10%,var(--iso-surface));stroke:var(--iso-accent)}
+#room :is([data-stage=Recorded],[data-stage=Unconfirmed]) .signal{
+  fill:var(--iso-accent);stroke:var(--iso-accent)}
+figcaption{display:grid;grid-template-columns:31fr 32fr 37fr;text-align:center;
+  color:var(--quiet);font-size:13px}figcaption b{display:block;color:var(--ink);font-weight:550}
+#room:has([data-stage=Unconfirmed]) #computer-state{color:var(--ask)}
+#result .meta:last-child span{font:600 14px var(--mono);color:var(--tone)}
+button,input{color:inherit;font:inherit;accent-color:var(--ink)}
+button,input[type=number]{border:1px solid var(--line);background:transparent;border-radius:7px;
+  min-width:0;padding:8px 11px;min-height:41px}
+button,summary,.faults label,input[type=range],input[type=checkbox]{cursor:pointer}
+button,summary{font-size:14px;font-weight:600}button:hover{border-color:var(--ink)}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--ring,#3257af);outline-offset:3px}
+.inputs{align-items:end;margin:14px 0;gap:8px}.inputs label{font-size:13px;flex:1;min-width:0}
+.inputs label:nth-child(2){flex:1.5}input[type=number]{width:100%;margin-top:4px;font-size:16px}
+form .bar button{flex:auto}form .meta{margin-top:15px}
+.pending{display:none}.edited .pending{display:block;color:var(--ask);margin:6px 0;font-size:14px}
+#clear{border:none;text-decoration:underline;text-underline-offset:4px}
+.faults label{gap:10px;min-height:36px;font-size:14px}
+input[type=checkbox]{margin:0;width:17px;height:17px;flex:none}
+#agents,#history{padding-top:16px;border-top:1px solid var(--line)}
+#choices>div{display:grid;grid-template-columns:1fr 1.7fr auto;align-items:center;gap:10px;
+  border-bottom:1px solid var(--line);padding:14px 0;font-size:15px}
+#choices span:nth-child(2){font:13px/1.5 var(--mono);overflow-wrap:anywhere;color:var(--quiet)}
+#choices .changed span:nth-child(2){color:var(--ink);font-weight:600}#changes{margin-top:12px}
+#sweep{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
+#sweep p{color:var(--quiet);font-size:14px;margin:6px 0 12px}
+#cases{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:5px}
+#cases button{padding:0;background:color-mix(in srgb,currentColor 8%,transparent);font-size:18px}
+#cases .pass{color:var(--ok)}#cases .fail{color:var(--no)}#cases .needs_human_review{color:var(--ask)}
+#cases [aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px}
+#history .bar{margin:12px 0}#play{min-width:80px}#cursor{flex:1;min-width:0}
+#event{min-height:3em;text-wrap:pretty}summary{padding:12px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--mono)}
+footer{padding:14px 0;border-top:1px solid var(--line)}
+@media(max-width:700px){main{display:flex;flex-direction:column;padding:20px 0;gap:20px}
+  #cases{grid-template-columns:repeat(8,minmax(0,1fr))}
+  .faults{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}.faults label{min-height:42px}
+  form{border-top:1px solid var(--line);padding-top:16px}#reason{min-height:0;font-size:16px}}
+@media(max-width:480px){header{font-size:14px;gap:8px}header b{font-size:22px;padding-right:10px}
+  figcaption{font-size:12px}
+  header span,.meta span{font-size:12px}.faults label{font-size:13px;gap:7px}
+  #choices>div{font-size:14px}#result .meta:last-child span{font-size:12px}}
+@media(min-width:1100px){body{padding-inline:24px}}

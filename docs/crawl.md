@@ -47,6 +47,19 @@ Changing the response budget does not prove a repair. If a previously slow page 
 
 A preview can pass every check on the pages it discovers while missing a page like `/bag`. Add `--require-coverage` to a baseline comparison to fail that run with exit `1`, or set `require-coverage: true` in the action. Both require a baseline. `--fail-on never` still writes the evidence and exits `0` for an incomplete comparison.
 
+### Keep a required link on every baseline page
+
+Use a trusted baseline scoped to guides where the link belongs. Run the CLI from this checkout:
+
+```sh
+node src/index.js crawl "$PREVIEW_URL" --include '/guide/**' \
+  --baseline guides.json --require-link /pricing --html review.html
+```
+
+The CLI checks each baseline page, even if the baseline had no errors. It requires a direct 200 on the source, an HTML anchor and a matching entry in Firecrawl's link list. Provide one same-origin path without a query or fragment. A fragment on an observed link is ignored. A different query or trailing slash does not match.
+
+QAI sends one direct HEAD when it finds the target in the link list, even if Firecrawl already scraped it. Only HTTP 200 passes. `comparison.requiredLink` records the HEAD result, the number of sources with the link, missing paths and paths with insufficient or conflicting evidence. Missing links and unverified sources block the run unless you use `--fail-on never`. Leave the flag off when removing the link is intentional. Use a browser check for visibility, navigation and the actual plan prices.
+
 Without the flag, QAI labels incomplete coverage `PARTIAL` when no new finding blocks the run. `comparison.coverage` records `checked`, `total`, `required` and `gaps`. Each gap names the redacted path and its reason: not crawled, fetch failed, or ambiguous after redaction. A new route cannot compensate for a missing one. An observed 404 counts as checked and is evaluated by the HTTP status check. A HEAD request to a destination does not count as a page audit.
 
 Review filters, map results and `--limit` before rerunning. This option does not fetch extra URLs or guarantee that the original baseline found every page. A coverage failure can have zero page errors. Use the process exit code or action outcome as the gate.

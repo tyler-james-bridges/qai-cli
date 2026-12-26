@@ -331,6 +331,101 @@ test('gate the preview on new issues, then verify the fix without hiding old err
   assert.match(regression.read('summary.md'), /3 new/);
 });
 
+test('required link distinguishes a repair from deletion, unavailable evidence and redirects', async (t) => {
+  let status = 404;
+  const probes = [];
+  const docs = [0, 1].map((i) => ({
+    metadata: { sourceURL: `/guide/${i}`, statusCode: 200 },
+    html: `<html lang="en"><title>Guide ${i}</title><link rel="canonical" href="/guide/${i}">
+      <meta name="description" content="Guide"><h1>Guide</h1>
+      <a href="/pricing#plans">Plans</a></html>`,
+    markdown: 'guide '.repeat(50), links: ['/pricing#plans'],
+  }));
+  const origin = await fixture(t, (req, res) => {
+    if (req.method === 'HEAD') {
+      probes.push(req.url);
+      res.writeHead(status).end();
+      return;
+    }
+    if (req.url === '/v2/map') return { success: true, links: docs.map(d => ({ url: d.metadata.sourceURL })) };
+    if (req.url === '/v2/batch/scrape') return { success: true, id: 'guides' };
+    return { success: true, status: 'completed', data: docs };
+  });
+  const seed = origin + '/guide/0';
+  const before = (await run(t, origin, [seed])).read('qai-crawl.json');
+  const flags = [seed, '--baseline', 'base.json', '--html', 'review.html'];
+  const check = async (code, extra = []) => {
+    probes.length = 0;
+    const r = await run(t, origin, [...flags, '--require-link', '/pricing', ...extra], undefined, before);
+    assert.equal(r.code, code, r.stderr);
+    const {comparison} = JSON.parse(r.read('qai-crawl.json'));
+    for (const output of [r.stdout, r.read('summary.md'), r.read('review.html')]) {
+      assert.match(output, /Required link/);
+      assert.match(output, /\/pricing/);
+    }
+    return comparison;
+  };
+  const originals = structuredClone(docs);
+  for (const d of docs) { d.links = []; d.html = d.html.replace(/<a .*?<\/a>/, ''); }
+  const ordinary = await run(t, origin, [...flags, '--require-coverage'], undefined, before);
+  assert.equal(ordinary.code, 0);
+  assert.equal(JSON.parse(ordinary.read('qai-crawl.json')).comparison.resolved.length, 2);
+  const deleted = await check(1);
+  assert.equal(deleted.coverage.checked, 2);
+  assert.equal(deleted.resolved.length, 0);
+  assert.deepEqual(deleted.requiredLink.missing, ['/guide/0', '/guide/1']);
+  assert.equal(deleted.requiredLink.head, 'not requested');
+  assert.deepEqual(probes, []);
+  assert.deepEqual((await check(0, ['--fail-on', 'never'])).requiredLink, deleted.requiredLink);
+  status = 200;
+  docs[0] = originals[0];
+  const partial = await check(1);
+  assert.deepEqual(partial.requiredLink.missing, ['/guide/1']);
+  assert.equal(partial.resolved.length, 1);
+  assert.deepEqual(probes, ['/pricing']);
+  docs[1].links = ['/pricing']; // extraction alone cannot prove an anchor exists
+  assert.deepEqual((await check(1)).requiredLink.unverified, ['/guide/1']);
+  docs[1] = {...originals[1], links: undefined};
+  assert.deepEqual((await check(1)).requiredLink.unverified, ['/guide/1']);
+  docs.pop();
+  assert.deepEqual((await check(1)).requiredLink.unverified, ['/guide/1']);
+  docs.push(originals[1]);
+  for (status of [302, 204, 404]) {
+    const failed = await check(1);
+    assert.equal(failed.resolved.length, 0);
+    assert.equal(failed.requiredLink.head, status);
+  }
+  status = 200;
+  const repaired = await check(0);
+  assert.equal(repaired.resolved.length, 2);
+  assert.equal(repaired.requiredLink.present, 2);
+  assert.equal(repaired.requiredLink.head, 200);
+  assert.deepEqual(probes, ['/pricing']);
+  const withWarning = JSON.parse(before);
+  withWarning.findings.push({ url: seed, check: 'performance', severity: 'warn',
+    message: 'Crawl-time response: 9000 ms (budget 3000 ms).' });
+  withWarning.warnings++;
+  const prior = await run(t, origin, [...flags, '--require-link', '/pricing'], undefined, JSON.stringify(withWarning));
+  assert.equal(prior.code, 0, prior.stderr);
+  assert.match(prior.read('summary.md'), /Some prior findings could not be retested/);
+});
+
+test('reject unsafe, repeated or unscoped required routes before discovery', async (t) => {
+  const origin = await fixture(t, () => assert.fail('unexpected discovery request'));
+  const baseline = JSON.stringify({ pages: [{ url: origin }], findings: [] });
+  const routes = ['//other.test', '/a/../pricing', '/a?token=secret', '/pricing#plans', '/a\\b'];
+  for (const args of [
+    ['--require-link', '/pricing'],
+    ['--baseline', 'base.json', '--require-link', '/pricing', '--require-link', '/different'],
+    ...routes.map(route => ['--baseline', 'base.json', '--require-link', route]),
+  ]) {
+    const result = await run(t, origin, [origin, ...args], undefined, baseline);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /--require-link/);
+    assert.doesNotMatch(result.stderr, /secret/);
+  }
+});
+
 test('a missing clean baseline path is visible even if another page replaces it', async (t) => {
   const origin = await linkedPages(t, [], () => assert.fail('unexpected HEAD'), 2);
   const baseline = JSON.stringify({

@@ -8,6 +8,8 @@ const CRITERION_KEYS = new Set(['id', 'text', 'required', 'checks']);
 const COMMON_CHECK_KEYS = new Set(['id', 'type', 'evidence', 'maxAge']);
 
 const CHECK_KEYS = {
+  'offer.binding': ['catalogSHA256', 'product'],
+  'browser.journey': ['sources', 'link', 'destination', 'requiredLines', 'viewport'],
   'git.local': [],
   'github.workflow': ['workflow', 'conclusion', 'minTests'],
   'github.deployment': ['environment', 'state'],
@@ -41,6 +43,7 @@ function loadContract(contractPath) {
   return {
     contract: value,
     path: absolutePath,
+    raw,
     hash: sha256(raw),
   };
 }
@@ -142,7 +145,7 @@ function validateCheck(check, label, errors) {
     errors.push(`${label} must be an object.`);
     return;
   }
-  if (!Object.prototype.hasOwnProperty.call(CHECK_KEYS, check.type)) {
+  if (typeof check.type !== 'string' || !Object.hasOwn(CHECK_KEYS, check.type)) {
     errors.push(`${label}.type is unsupported: ${String(check.type)}.`);
     return;
   }
@@ -165,6 +168,8 @@ function validateCheck(check, label, errors) {
 
 function validateTypedCheck(check, label, errors) {
   const stringFields = {
+    'offer.binding': ['evidence', 'product'],
+    'browser.journey': ['link', 'evidence'],
     'github.workflow': ['workflow'],
     'github.deployment': ['environment'],
     'http.revision': ['url'],
@@ -180,6 +185,32 @@ function validateTypedCheck(check, label, errors) {
     }
   }
 
+  if (check.type === 'offer.binding' && (typeof check.catalogSHA256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(check.catalogSHA256))) {
+    errors.push(`${label}.catalogSHA256 must pin the reviewed catalog's SHA-256 digest.`);
+  }
+  if (check.type === 'browser.journey') {
+    if (check.viewport !== undefined) {
+      const valid = (n) => Number.isInteger(n) && n >= 1 && n <= 4096;
+      if (!isPlainObject(check.viewport) || !valid(check.viewport.width) ||
+          !valid(check.viewport.height) || Object.keys(check.viewport).length !== 2) {
+        errors.push(`${label}.viewport requires integer width and height from 1 to 4096.`);
+      }
+    }
+    for (const key of ['sources', 'requiredLines']) {
+      const items = check[key];
+      if (
+        !Array.isArray(items) || !items.length || new Set(items).size !== items.length ||
+        items.some((item) => typeof item !== 'string' || !item.trim() || item !== item.trim())
+      ) {
+        errors.push(`${label}.${key} must contain distinct non-empty, trimmed strings.`);
+      }
+    }
+    if (!isWebUrl(check.destination) ||
+      !Array.isArray(check.sources) || !check.sources.every(isWebUrl)) {
+      errors.push(`${label} requires canonical HTTP(S) URLs for destination and sources.`);
+    }
+  }
   if (check.type === 'scheduler.run' && parseTimestamp(check.dueAt) === null) {
     errors.push(`${label}.dueAt must be an ISO-8601 timestamp.`);
   }
@@ -262,6 +293,13 @@ function validateTypedCheck(check, label, errors) {
   if (check.type === 'data.placeholder' && check.requireProvenance !== true) {
     errors.push(`${label}.requireProvenance must be true in schema version 1.`);
   }
+}
+
+function isWebUrl(value) {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return ['http:', 'https:'].includes(url.protocol) && url.href === value &&
+    !url.username && !url.password;
 }
 
 function checkUnknownKeys(value, allowed, label, errors) {

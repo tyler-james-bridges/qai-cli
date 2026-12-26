@@ -14,11 +14,12 @@ function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function toPage(url: string, document?: Document): Page {
+export function toPage(url: string, document?: Document, requiredLink?: URL): Page {
   const meta = document?.metadata ?? {};
   const finalUrl = httpUrl(meta.url, url)?.href ?? url;
   const html = document?.rawHtml ?? document?.html;
   let linkBase: string | undefined;
+  const anchors: string[] = [];
   let ignoredDepth = 0;
   let h1Count = 0;
   let title = '';
@@ -39,6 +40,7 @@ export function toPage(url: string, document?: Document): Page {
         linkBase = httpUrl(attrs.href, finalUrl)?.href ?? finalUrl;
       }
       if (tag === 'title') inTitle = true;
+      if (requiredLink && tag === 'a' && attrs.href?.trim()) anchors.push(attrs.href);
       if (tag === 'h1') h1Count++;
       if (tag === 'link' && attrs.href?.trim() && canonicalRel.test(attrs.rel ?? '')) {
         hasCanonical = true;
@@ -73,6 +75,13 @@ export function toPage(url: string, document?: Document): Page {
     status: status && !(meta.error && status < 400) ? status : null,
     links: [...links],
     linksAvailable: Array.isArray(document?.links),
+    ...(requiredLink && html?.trim()
+      ? {
+          requiredAnchor: anchors.some(
+            (href) => httpUrl(href, linkBase ?? finalUrl)?.href === requiredLink.href,
+          ),
+        }
+      : {}),
     title: title.trim() || text(meta.title),
     description: description || text(meta.description),
     markdownLength: text(document?.markdown).length,

@@ -4,7 +4,7 @@ Removing `/pricing` can break the Pricing link on every guide while the guides t
 
 ## Reproduce the failure without a key
 
-Use Node 20+ and npm 10+. From the checkout containing this demo, run:
+Use Node 20.19+ and npm 10+. From the checkout containing this demo, run:
 
 ```sh
 npm ci

@@ -32,7 +32,7 @@ The [Gauntlet guide](docs/gauntlet.md) covers external sourcing adapters, the 48
 
 ## Try the 100-page demo without a key
 
-Start with Node 20+ and npm 10+. The demo runs the checkout's CLI against two local servers that stand in for production and a PR preview. It needs no API key, Firecrawl credits, global install or browser download.
+Start with Node 20.19+ and npm 10+. The demo runs the checkout's CLI against two local servers that stand in for production and a PR preview. It needs no API key, Firecrawl credits, global install or browser download.
 
 ```bash
 npm ci

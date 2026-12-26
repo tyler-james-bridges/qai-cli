@@ -36,6 +36,7 @@ async function collectSchedulerRun(check, context) {
         contradictions.push(`invocation is for ${job.dueAt}, not ${check.dueAt}`);
       }
       if (!job.revision) unknowns.push('Invocation revision is missing');
+      else if (typeof job.revision !== 'string') unknowns.push('Invocation revision is not text');
       else if (job.revision.toLowerCase() !== context.contract.revision.toLowerCase()) {
         contradictions.push(`invocation ran revision ${job.revision}`);
       }

@@ -47,7 +47,7 @@ class OpenAIProvider extends BaseProvider {
     });
 
     const responseText = response.choices[0]?.message?.content || '';
-    return this.parseResponse(responseText);
+    return this.parseResponse(responseText, 'bugs');
   }
   async generateTests(prompt) {
     const response = await this.client.chat.completions.create({
@@ -74,7 +74,7 @@ class OpenAIProvider extends BaseProvider {
     });
 
     const responseText = response.choices[0]?.message?.content || '';
-    return this.parseResponse(responseText);
+    return this.parseResponse(responseText, 'issues');
   }
 }
 

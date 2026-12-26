@@ -4,7 +4,7 @@ A shared navigation change can break every guide without taking any of the guide
 
 ## Reproduce the failure without a key
 
-From a checkout of this repository with Node 20+ and npm 10+, run:
+From a checkout of this repository with Node 20.19+ and npm 10+, run:
 
 ```sh
 npm ci

@@ -2,6 +2,7 @@ const { chromium } = require('playwright');
 const { isHttpUrl } = require('./check');
 const { MODEL, createClient, readApiKey } = require('./typesafe');
 const { VerificationInputError } = require('./verify/errors');
+const { prepareCreate, submitForm, validateCreate } = require('./flow-create');
 
 // Playwright snapshots the page. Jev picks one action from that closed set.
 // Fill text comes only from --data; the model never supplies a value.
@@ -34,24 +35,37 @@ const FILL_ROLES = new Set(['textbox', 'searchbox', 'combobox']);
 
 const STATUS_LABELS = {
   done: 'DONE',
+  verified: 'VERIFIED',
+  needs_human_review: 'NEEDS REVIEW',
   skipped: 'SKIPPED',
   failed: 'FAILED',
   'max-steps': 'MAX STEPS',
 };
 
 const USAGE =
-  'Usage: qai flow <url> <goal> [--data key=value] [--max-steps N] [--json]';
+  'Usage: qai flow <url> <goal> [--data key=value] [--verify-create /path] [--max-steps N] [--json]\n' +
+  '   or: qai flow <loopback-url> --submit <button> --data key=value --verify-create /path [--json]';
 const SKIPPED_SUMMARY =
   'SKIPPED: TYPESAFE_API_KEY is not set. No TypeSafe judgment ran.';
 
 function parseFlowArgs(argv) {
   const rest = argv.slice(3);
-  const options = { data: {}, maxSteps: DEFAULT_MAX_STEPS, positionals: [] };
+  const options = { data: {}, positionals: [] };
 
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === '--json') {
       options.json = true;
+    } else if (arg === '--submit') {
+      if (options.submit !== undefined || !rest[i + 1] || rest[i + 1].startsWith('--')) {
+        throw new VerificationInputError('Use --submit with one exact button name.');
+      }
+      options.submit = rest[++i];
+    } else if (arg === '--verify-create') {
+      if (options.verifyCreate !== undefined || !rest[i + 1]) {
+        throw new VerificationInputError('Use --verify-create /path once.');
+      }
+      options.verifyCreate = rest[++i];
     } else if (arg === '--max-steps') {
       const raw = rest[++i];
       if (raw == null || !/^\d+$/.test(raw) || Number(raw) < 1) {
@@ -66,10 +80,8 @@ function parseFlowArgs(argv) {
       const eq = raw.indexOf('=');
       if (eq <= 0) throw new VerificationInputError('--data expects key=value.');
       const key = raw.slice(0, eq);
-      if (!DATA_KEY.test(key)) {
-        throw new VerificationInputError(
-          `Invalid --data key "${key}". Use letters, numbers, "_" and "-".`,
-        );
+      if (key === '__proto__' || (Object.hasOwn(options.data, key) && rest.includes('--submit'))) {
+        throw new VerificationInputError('Use a unique field name for each --data value.');
       }
       options.data[key] = raw.slice(eq + 1);
     } else if (arg.startsWith('--')) {
@@ -83,7 +95,9 @@ function parseFlowArgs(argv) {
   return normalizeFlowOptions({
     url,
     goal: goalParts.join(' '),
+    submit: options.submit,
     data: options.data,
+    verifyCreate: options.verifyCreate,
     maxSteps: options.maxSteps,
     json: Boolean(options.json),
   });
@@ -92,13 +106,13 @@ function parseFlowArgs(argv) {
 function normalizeFlowOptions(options) {
   const url = options.url;
   const goal = typeof options.goal === 'string' ? options.goal.trim() : '';
-  if (!isHttpUrl(url) || !goal) {
+  if (!isHttpUrl(url) || (!goal && options.submit === undefined)) {
     throw new VerificationInputError(USAGE);
   }
 
   const data = { ...(options.data || {}) };
   for (const [key, value] of Object.entries(data)) {
-    if (!DATA_KEY.test(key)) {
+    if (!DATA_KEY.test(key) || key === '__proto__') {
       throw new VerificationInputError(
         `Invalid --data key "${key}". Use letters, numbers, "_" and "-".`,
       );
@@ -106,6 +120,20 @@ function normalizeFlowOptions(options) {
     if (typeof value !== 'string') {
       throw new VerificationInputError(`Data value for ${key} must be a string.`);
     }
+    if (options.submit !== undefined) data[key] = value.replace(/\r\n/g, '\n');
+  }
+
+  if (options.submit !== undefined) {
+    const { submit, verifyCreate } = options;
+    if (goal || options.client || options.maxSteps != null ||
+        typeof submit !== 'string' || !submit.trim() || !verifyCreate) {
+      throw new VerificationInputError(USAGE);
+    }
+    validateCreate(url, verifyCreate, data);
+    if (!['127.0.0.1', '[::1]', 'localhost'].includes(new URL(url).hostname)) {
+      throw new VerificationInputError('--submit requires a disposable loopback app.');
+    }
+    return { url, submit, data, verifyCreate, json: Boolean(options.json) };
   }
 
   const maxSteps = options.maxSteps == null ? DEFAULT_MAX_STEPS : options.maxSteps;
@@ -115,10 +143,12 @@ function normalizeFlowOptions(options) {
     );
   }
 
+  if (options.verifyCreate !== undefined) validateCreate(url, options.verifyCreate, data);
   return {
     url,
     goal,
     data,
+    verifyCreate: options.verifyCreate,
     maxSteps,
     json: Boolean(options.json),
     client: options.client,
@@ -157,7 +187,6 @@ function actionsFromSnapshot(snapshot, data) {
   const criteria = {
     done: 'The goal is already achieved. Choose this instead of another action.',
   };
-  const unmatched = [];
   let actionsTruncated = false;
   let elementNumber = 0;
 
@@ -187,17 +216,14 @@ function actionsFromSnapshot(snapshot, data) {
       });
     }
     if (FILL_ROLES.has(role)) {
-      let matched = false;
       for (const dataKey of dataKeys) {
         if (!fieldMatchesKey(name, dataKey)) continue;
-        matched = true;
         additions.push({
           key: `fill_${elementId}_${dataKey}`,
           spec: { ...base, type: 'fill', key: dataKey, value: data[dataKey] },
           description: `Type the fixed ${dataKey} value into ${role} "${shown}"`,
         });
       }
-      if (!matched) unmatched.push({ role, name });
     }
 
     for (const addition of additions) {
@@ -214,7 +240,6 @@ function actionsFromSnapshot(snapshot, data) {
   return {
     criteria,
     actions,
-    unmatched,
     truncated: actionsTruncated,
     text: capped.text,
   };
@@ -335,7 +360,8 @@ function lastModel(steps) {
 }
 
 function exitCodeFor(status) {
-  if (status === 'done' || status === 'skipped') return 0;
+  if (status === 'done' || status === 'verified' || status === 'skipped') return 0;
+  if (status === 'needs_human_review') return 2;
   return 1;
 }
 
@@ -377,71 +403,96 @@ function locatorFor(page, spec) {
     .nth(spec.nth);
 }
 
-const SUBMIT_FORM_ATTR = 'data-qai-flow-form';
+// Form ownership can cross DOM subtrees. Check the live controls even if a
+// field was outside the model's truncated snapshot or changed after a fill.
+async function checkSubmit(page, button, data, actions) {
+  const submits = await button.evaluate(el => el.form != null &&
+    (el.tagName === 'BUTTON' || el.tagName === 'INPUT') &&
+    (el.type === 'submit' || el.type === 'image'));
+  if (!submits) return null;
+  const missing = [];
+  let repair = null;
+  for (const role of FILL_ROLES) {
+    const fields = page.getByRole(role, { disabled: false });
+    const owned = await fields.evaluateAll((elements, submitter) => elements.flatMap((el, i) => {
+      const owner = 'form' in el ? el.form : el.closest('form');
+      return owner === submitter.form ? [i] : [];
+    }), button);
+    for (const index of owned) {
+      const field = fields.nth(index);
+      const first = (await field.ariaSnapshot()).split('\n')[0];
+      const name = unescapeName(ELEMENT_LINE.exec(first)?.[3] || '');
+      if (!name) throw new Error(`Cannot submit: unnamed ${role}.`);
+      const keys = Object.keys(data).filter(key => fieldMatchesKey(name, key));
+      if (!keys.length) {
+        missing.push({ role, name });
+        continue;
+      }
+      if (keys.length !== 1) throw new Error(`Cannot submit: ambiguous data for ${name}.`);
+      const [key] = keys;
+      const value = await field.evaluate(el => 'value' in el ? el.value : el.innerText);
+      if (value === data[key]) continue;
+      if (repair) continue;
+      const candidates = [...actions.values()].filter(action => action.type === 'fill' &&
+        action.role === role && action.name === name && action.key === key);
+      const handle = await field.elementHandle();
+      for (const action of candidates) {
+        if (await locatorFor(page, action).evaluate((el, match) => el === match, handle)) {
+          repair = { action, handle };
+          break;
+        }
+      }
+      if (!repair) throw new Error(`Cannot safely fill ${role} "${name}".`);
+    }
+  }
+  if (missing.length) throw new Error(missingDataMessage(missing));
+  return repair;
+}
 
-async function unmatchedFieldsOnSubmit(page, spec, unmatched) {
-  if (!spec || spec.type !== 'click' || !unmatched || unmatched.length === 0) return [];
-  const marked = await locatorFor(page, spec).evaluate((el, attr) => {
-    const tag = el.tagName;
-    const type = (el.getAttribute('type') || '').toLowerCase();
-    const submits =
-      (tag === 'BUTTON' && type !== 'button' && type !== 'reset') ||
-      (tag === 'INPUT' && (type === 'submit' || type === 'image'));
-    if (!submits) return false;
-    const form = el.form || el.closest('form');
-    if (!form) return false;
-    form.setAttribute(attr, '1');
-    return true;
-  }, SUBMIT_FORM_ATTR);
-  if (!marked) return [];
+function correctionChoices(built, expected) {
+  const options = { stop: 'Stop without submitting the form.' };
+  for (const [key, action] of built.actions) {
+    if (action.type === expected.type && action.role === expected.role &&
+        action.name === expected.name && action.nth === expected.nth &&
+        action.key === expected.key) {
+      options[key] = built.criteria[key];
+    }
+  }
+  if (Object.keys(options).length === 1) throw new Error('The pending form action disappeared.');
+  return options;
+}
 
-  const form = page.locator(`[${SUBMIT_FORM_ATTR}="1"]`);
+async function clickAndObserve(page, element, before) {
+  // Only count a navigation POST in this page. Unrelated analytics and
+  // background requests must not decide the outcome of a form submission.
+  let rejected;
+  function observe(response) {
+    const request = response.request();
+    if (request.method() === 'POST' && request.isNavigationRequest() &&
+        response.frame() === page.mainFrame() && response.status() >= 400) {
+      rejected = response.status();
+    }
+  }
+  page.on('response', observe);
   try {
-    const yaml = await form.ariaSnapshot();
-    const wanted = new Set(unmatched.map((field) => `${field.role}\0${field.name}`));
-    const hit = [];
-    const seen = new Set();
-    for (const line of yaml.split('\n')) {
-      const match = ELEMENT_LINE.exec(line);
-      if (!match) continue;
-      const role = match[2].toLowerCase();
-      const name = match[3] ? unescapeName(match[3]) : '';
-      const key = `${role}\0${name}`;
-      if (!name || !wanted.has(key) || seen.has(key)) continue;
-      seen.add(key);
-      hit.push({ role, name });
-    }
-    return hit;
+    await element.click();
+    await waitForSettle(page, before);
   } finally {
-    await form.evaluate((el, attr) => el.removeAttribute(attr), SUBMIT_FORM_ATTR).catch(() => {});
+    page.off('response', observe);
   }
+  if (rejected) throw new Error(`Form POST returned HTTP ${rejected}. Stopped without retrying.`);
 }
 
-async function performAction(page, spec) {
-  const locator = locatorFor(page, spec);
-  if ((await locator.count()) < 1) {
-    throw new Error(`Element not found for ${spec.type}: ${spec.role} "${spec.name}".`);
-  }
-  if (spec.type === 'fill') {
-    if (typeof spec.value !== 'string') {
-      throw new Error(`No fixed value for ${spec.key}.`);
-    }
-    await locator.fill(spec.value);
-    return;
-  }
-  if (spec.type === 'click') {
-    await locator.click();
-    return;
-  }
-  throw new Error(`Unsupported action type: ${spec.type}.`);
-}
-
-async function runSteps(page, client, options, report) {
+async function runSteps(page, client, options, report, create) {
   const history = [];
+  let pending = null;
 
   for (let index = 0; index < options.maxSteps; index += 1) {
+    if (create?.stopped()) return;
     const snapshot = await captureSnapshot(page);
     const built = actionsFromSnapshot(snapshot.text, options.data);
+    const expected = pending?.repair || pending?.submit;
+    if (expected) built.criteria = correctionChoices(built, expected.action);
     report.final_snapshot = built.text;
     const state = {
       goal: options.goal,
@@ -502,6 +553,11 @@ async function runSteps(page, client, options, report) {
     }
 
     const description = built.criteria[choice];
+    if (choice === 'stop') {
+      failStep(report, makeStep({ step: index + 1, action: choice, description, jevMs,
+        response, error: 'Stopped without submitting the form.' }));
+      return;
+    }
     if (choice === 'done') {
       report.steps.push(
         makeStep({
@@ -516,16 +572,43 @@ async function runSteps(page, client, options, report) {
       report.status = 'done';
       report.error = null;
       const count = report.steps.length;
-      report.summary = `Goal reached in ${count} step${count === 1 ? '' : 's'}.`;
+      report.summary = `Agent reported completion in ${count} step${count === 1 ? '' : 's'}.`;
       return;
     }
 
     try {
       const spec = built.actions.get(choice);
-      const blocked = await unmatchedFieldsOnSubmit(page, spec, built.unmatched);
-      if (blocked.length) throw new Error(missingDataMessage(blocked));
-      await performAction(page, spec);
-      await waitForSettle(page, built.text);
+      const element = await locatorFor(page, spec).elementHandle();
+      if (expected && !await element.evaluate((el, prior) => el === prior, expected.handle)) {
+        throw new Error('The pending form control changed.');
+      }
+      if (pending && !await element.evaluate((el, form) =>
+        ('form' in el ? el.form : el.closest('form')) === form, pending.form)) {
+        throw new Error('The pending action changed forms.');
+      }
+      if (spec.type === 'click') {
+        const repair = await checkSubmit(page, element, options.data, built.actions);
+        if (repair) {
+          const { name, key } = repair.action;
+          const reason = `Submit blocked: ${name} does not match --data ${key}.`;
+          const form = await element.evaluateHandle(el => el.form);
+          pending = { submit: { action: spec, handle: element }, form, repair };
+          const step = makeStep({ step: index + 1, action: choice, description, jevMs,
+            response, error: null });
+          report.steps.push({ ...step, blocked: true, reason });
+          history.push({ step: index + 1, action: choice, description: reason, blocked: true });
+          continue;
+        }
+        if (create) await create.arm(element);
+        await clickAndObserve(page, element, built.text);
+        pending = null;
+      } else if (spec.type === 'fill' && typeof spec.value === 'string') {
+        await element.fill(spec.value);
+        if (pending) pending.repair = null;
+        await waitForSettle(page, built.text);
+      } else {
+        throw new Error('Unsupported form action.');
+      }
     } catch (error) {
       failStep(
         report,
@@ -552,6 +635,7 @@ async function runSteps(page, client, options, report) {
       }),
     );
     history.push({ step: index + 1, action: choice, description });
+    if (create?.stopped()) return;
   }
 
   report.status = 'max-steps';
@@ -561,29 +645,41 @@ async function runSteps(page, client, options, report) {
 
 async function flow(options = {}) {
   const settings = normalizeFlowOptions(options);
-  if (!settings.client && !readApiKey()) {
+  if (!settings.submit && !settings.client && !readApiKey()) {
+    if (settings.verifyCreate) {
+      const report = emptyReport(settings, 'needs_human_review', SKIPPED_SUMMARY);
+      return { report, exitCode: 2 };
+    }
     return { report: emptyReport(settings, 'skipped', SKIPPED_SUMMARY), exitCode: 0 };
   }
 
   const report = emptyReport(settings, 'failed', '');
   const started = Date.now();
+  const create = settings.verifyCreate && await prepareCreate(settings, report);
+  if (settings.verifyCreate && !create) {
+    report.wall_ms = Date.now() - started;
+    return { report, exitCode: exitCodeFor(report.status) };
+  }
   let browser;
   try {
-    const client = settings.client || createClient('qai flow');
     browser = await chromium.launch({
       headless: true,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
-    const page = await browser.newPage();
+    const page = await browser.newPage(create ? { serviceWorkers: 'block' } : {});
+    if (create) await create.install(page);
     page.setDefaultTimeout(ACTION_TIMEOUT_MS);
     await page.goto(settings.url, { waitUntil: 'domcontentloaded', timeout: GOTO_TIMEOUT_MS });
-    await runSteps(page, client, settings, report);
+    if (settings.submit) await submitForm(page, settings, create);
+    else await runSteps(page, settings.client || createClient('qai flow'), settings, report, create);
   } catch (error) {
     report.status = 'failed';
-    report.error = cleanMessage(error);
+    report.error = !settings.submit || error instanceof VerificationInputError
+      ? cleanMessage(error) : 'Could not submit the requested form. Check Chromium and the page.';
     report.summary = report.error;
   } finally {
     if (browser) await browser.close().catch(() => {});
+    if (create) await create.finish();
     report.wall_ms = Date.now() - started;
     report.step_count = report.steps.length;
     report.usage = sumUsage(report.steps);
@@ -604,6 +700,7 @@ function formatUsage(usage) {
 function formatStep(step) {
   const parts = [`${String(step.step).padStart(2, ' ')}  ${step.action || '(no action)'}`];
   if (step.description) parts.push(step.description);
+  if (step.blocked) parts.push(step.reason);
   parts.push(`jev ${step.jev_ms}ms`);
   if (step.model) parts.push(`model ${step.model}`);
   if (typeof step.confidence === 'number') parts.push(`conf ${step.confidence}`);
@@ -614,6 +711,9 @@ function formatStep(step) {
 }
 
 function formatHuman(report) {
+  if (report.verification && !report.goal) {
+    return `qai flow: ${STATUS_LABELS[report.status]}\n${report.summary}`;
+  }
   const lines = [];
   lines.push(`qai flow — ${STATUS_LABELS[report.status] || report.status}`);
   lines.push('');
@@ -641,10 +741,13 @@ function formatHuman(report) {
 
 async function runFlow() {
   const options = parseFlowArgs(process.argv);
-  if (!options.json) console.error('qai flow: running goal...');
+  if (!options.json && !options.submit) console.error('qai flow: running goal...');
   const result = await flow(options);
   if (options.json) {
-    process.stdout.write(`${JSON.stringify(result.report, null, 2)}\n`);
+    const { command, status, summary, verification, wall_ms } = result.report;
+    const output = options.submit
+      ? { command, status, summary, verification, wall_ms } : result.report;
+    process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   } else {
     process.stdout.write(`${formatHuman(result.report)}\n`);
   }

@@ -29,6 +29,10 @@ export async function runCrawl(args: string[]) {
     const scrub = reportRedactor(key);
     const clean = (s: string, field?: string) =>
       scrub(privateKey ? s.replaceAll(privateKey, '[REDACTED]') : s, field);
+    const { requiredLink } = options;
+    if (requiredLink && clean(requiredLink.href) !== requiredLink.href) {
+      throw new CrawlError('Use a public, unredacted path for --require-link.');
+    }
     const baseline = options.baseline
       ? await loadBaseline(options.baseline, compareKey)
       : undefined;
@@ -39,7 +43,7 @@ export async function runCrawl(args: string[]) {
     }, options.timeoutMs);
 
     const pages = await fetchPages(options, key);
-    const statuses = await linkStatuses(pages, options.url, options.checkExternal);
+    const statuses = await linkStatuses(pages, options.url, options.checkExternal, requiredLink);
     const { budgetMs, checkExternal } = options;
     const result = audit(pages, { statuses, budgetMs, checkExternal }, Date.now() - start);
     // Compare the same redacted representation that a previous run wrote to disk.
@@ -52,7 +56,17 @@ export async function runCrawl(args: string[]) {
         routes &&
         baseline.urlProof &&
         verifyRoutes(compareKey, routes, baseline.urlProof);
-      const delta = compareBaseline(published, baseline, options.requireCoverage, matches);
+      const head = requiredLink && statuses.get(requiredLink.href);
+      const delta = compareBaseline(
+        published,
+        baseline,
+        options.requireCoverage,
+        matches,
+        requiredLink && {
+          target: requiredLink,
+          head: head === undefined ? 'not requested' : head,
+        },
+      );
       // A baseline can come from another workflow. Treat even its resolved URLs as untrusted.
       delta.resolved = delta.resolved.map((f) => {
         const safe = { ...f, url: clean(f.url), message: clean(f.message) };

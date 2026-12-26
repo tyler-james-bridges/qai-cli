@@ -131,10 +131,10 @@ test('the demo shows the same guide on two deployments and the measured pricing 
   const dir = await demo();
   t.after(() => rm(dir, { recursive: true, force: true }));
   const overview = parseDocument(await readFile(join(dir, 'index.html'), 'utf8'));
-  const reports = tags('a', overview).map((a) => a.attribs.href);
-  assert.deepEqual(reports, ['main.html', 'before.html', 'after.html']);
+  const reports = tags('a', tags('table', overview)[0]).map((a) => a.attribs.href);
+  assert.deepEqual(reports, ['main.html', 'before.html', 'removed.html', 'after.html']);
   const rows = tags('tr', tags('tbody', overview)[0]);
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   const [digest] = text(tags('details', overview)[0]).match(/[a-f0-9]{64}/g) || [];
   assert.ok(digest, 'the full guide digest is available for inspection');
   const origins = [];
@@ -145,8 +145,17 @@ test('the demo shows the same guide on two deployments and the measured pricing 
     const guide = report.pages.find((p) => new URL(p.url).pathname === '/guide/1');
     origins.push(new URL(guide.url).origin);
     assert.equal(guide.status, 200);
-    assert.deepEqual(guide.links, [origins[i] + '/pricing']);
+    assert.deepEqual(guide.links, i === 2 ? [] : [origins[i] + '/pricing']);
     const [page, destination, verdict] = tags('td', row).map(text);
+    if (i === 2) {
+      assert.ok(page.includes('HTTP 200') && !page.includes(digest.slice(0, 10)));
+      assert.match(destination, /Not requested/);
+      assert.match(verdict, /Exit 1/);
+      assert.equal(report.errors, 0);
+      assert.equal(report.comparison.requiredLink.missing.length, 100);
+      assert.equal(report.comparison.resolved.length, 0);
+      continue;
+    }
     assert.ok(page.includes('HTTP 200') && page.includes(digest.slice(0, 10)));
     assert.ok(destination.includes(i === 1 ? 'HTTP 404' : 'HTTP 200'));
     assert.ok(verdict.includes(i === 1 ? 'Exit 1' : 'Exit 0'));
@@ -155,7 +164,7 @@ test('the demo shows the same guide on two deployments and the measured pricing 
         report.comparison.added.some((f) => f.url === guide.url && f.target === guide.links[0]),
       );
     }
-    if (i === 2) {
+    if (i === 3) {
       assert.ok(
         report.comparison.resolved.some((f) => f.url === guide.url && f.target === guide.links[0]),
       );
@@ -163,8 +172,21 @@ test('the demo shows the same guide on two deployments and the measured pricing 
   }
   assert.notEqual(origins[0], origins[1]);
   assert.equal(origins[1], origins[2]);
-  assert.match(text(overview), /HTML unchanged/i);
+  assert.equal(origins[1], origins[3]);
+  assert.match(text(overview), /Preview and Fix B match/i);
   assert.doesNotMatch(text(overview), /127\.0\.0\.1/);
+  const paired = tags('a', overview).find((a) => a.attribs.href === 'review.html');
+  assert.ok(paired, 'the comparison is reachable from the overview');
+  const review = parseDocument(await readFile(join(dir, paired.attribs.href), 'utf8'));
+  for (const [i, status] of [404, null, 200].entries()) {
+    const run = byId(`run-${i}`, review);
+    const route = DomUtils.findOne((el) => el.attribs.class === 'route', run.children);
+    assert.equal(text(route), status ? `/guide/1 → /pricing HTTP ${status}` : '/guide/1 ↛ /pricing Missing');
+    assert.doesNotMatch(text(run), /HTTP (undefined|null)/);
+    assert.equal(tags('button', run).filter((b) => b.attribs['data-source']).length, 100);
+    assert.match(text(run), /100 of 100 pages checked/);
+  }
+  assert.ok(text(tags('dl', review)[0]).includes(digest));
 
   for (const name of ['main', 'before', 'after']) {
     const doc = parseDocument(await readFile(join(dir, name + '.html'), 'utf8'));
@@ -185,7 +207,6 @@ test('the demo shows the same guide on two deployments and the measured pricing 
     assert.match(text(evidence), /\/pricing/);
     assert.match(text(evidence), /HTTP 404/);
     assert.doesNotMatch(text(evidence), /127\.0\.0\.1/);
-    assert.match(text(evidence), /npm run demo:crawl/);
     assert.match(text(section), /Copy evidence/);
   }
 });

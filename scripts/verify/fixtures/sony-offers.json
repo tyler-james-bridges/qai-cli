@@ -1,0 +1,17 @@
+{
+  "source": "Firecrawl Scrape",
+  "url": "https://electronics.sony.com/audio/headphones/headband/p/wh1000xm6-b",
+  "observedAt": "2026-12-16T18:44:56.062Z",
+  "markdownSHA256": "f564aefc141f497bb7bbb586e42f0e370324009fc6ec64efb77fba027610de50",
+  "offers": [
+    {"product":"WH-1000XM6/B","price":"$348.00","delivery":"Dec 18-21","lines":{"product":778,"price":780,"delivery":889}},
+    {"product":"WHCH520/B","price":"$69.99","delivery":"Dec 17-18","lines":{"product":1129,"price":1133,"delivery":1141}},
+    {"product":"MDREX110AP/B","price":"$24.99","delivery":"Dec 28-29","lines":{"product":1143,"price":1147,"delivery":1155}},
+    {"product":"WH1000XM6/P","price":"$348.00","delivery":"Dec 18-21","lines":{"product":1157,"price":1161,"delivery":1171}},
+    {"product":"WF1000XM5/S","price":"$198.00","delivery":"Dec 18-21","lines":{"product":1175,"price":1179,"delivery":1189}},
+    {"product":"MDREX14AP/B","price":"$9.99","delivery":"Dec 22-23","lines":{"product":1193,"price":1197,"delivery":1205}},
+    {"product":"NPFZ100","price":"$89.99","delivery":"Dec 18-21","lines":{"product":1207,"price":1211,"delivery":1219}},
+    {"product":"MDREX15LP/B","price":"$9.99","delivery":"Dec 22-23","lines":{"product":1221,"price":1225,"delivery":1233}},
+    {"product":"MDREX15AP/B","price":"$12.99","delivery":"Dec 17-18","lines":{"product":1235,"price":1239,"delivery":1247}}
+  ]
+}

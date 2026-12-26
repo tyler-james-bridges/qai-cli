@@ -2,6 +2,23 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { aggregateCriterionStatus, aggregateStatus, evaluate } = require('../../src/verify/evaluate');
 
+test('independent passes must describe the same snapshot before a combined pass', () => {
+  const contract = { criteria: [{ id: 'a' }, { id: 'b' }] };
+  const row = (hash) => ({ collector: 'browser.journey', status: 'pass',
+    subject: { snapshotSHA256: hash } });
+  const first = row('a'.repeat(64));
+  const check = (second) => evaluate(contract, new Map([['a', [first]], ['b', [second]]]));
+  assert.equal(check(row('a'.repeat(64))).verdict, 'pass');
+  for (const hash of ['b'.repeat(64), undefined, 'bad']) {
+    const result = check(row(hash));
+    assert.equal(result.verdict, 'needs_human_review');
+    assert.match(result.criteria[0].reason, /snapshot/);
+    assert.equal(result.criteria[0].evidence[0].status, 'pass');
+  }
+  assert.equal(check({ ...row('b'.repeat(64)), status: 'fail', reason: 'Wrong price' }).verdict,
+    'fail');
+});
+
 test('aggregates fail over review over pass', () => {
   assert.equal(aggregateStatus([{ status: 'pass' }]), 'pass');
   assert.equal(

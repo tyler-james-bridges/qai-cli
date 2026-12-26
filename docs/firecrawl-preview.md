@@ -4,20 +4,19 @@ Removing `/pricing` can break the Pricing link on every guide while the guides t
 
 ## Reproduce the failure without a key
 
-Use Node 20+ and npm 10+. From a fresh directory, run:
+Use Node 20+ and npm 10+. From the checkout containing this demo, run:
 
 ```sh
-git clone --branch main --single-branch https://github.com/tyler-james-bridges/qai-cli.git
-cd qai-cli
 npm ci
 npm run demo:crawl
 ```
 
-Open the printed `file:` URL for `index.html`. The terminal's **Blocked** verdict belongs to the preview. The demo itself exits `0` when it verifies all three expected outcomes.
+Open the printed `file:` URL for `index.html`. The preview and Fix A should both block. The demo exits `0` when all four snapshots and the control match expectations.
 
 1. Compare **Production** and **Preview**. The demo fetches `/guide/1` from two local servers. Both return 200 and the same HTML hash. Expand the disclosure to see the full SHA-256. This comparison is a fixture check, not an inference about source control.
 2. Select **Preview** (`before.html`). The line from `/guide/1` ends at `/pricing` with HTTP 404. Select another guide and choose **Copy evidence** to see the same failure from a different source. QAI probed the destination once for all 100 guides.
-3. Go back and select **Repair** (`after.html`). Look for 100 checked pages, 0 new findings and 100 fixed. The 404 in **Fixed** is the prior observation. The overview shows the repaired route returning 200.
+3. Open **Compare preview and fixes**. Choose a guide and switch to **Fix A**. All 100 guides still load. None links to Pricing. No request went to `/pricing`. Open `control.html` to see the ordinary comparison accept that deletion.
+4. Switch to **Fix B**. The same guide still links to Pricing. One HEAD request returned 200. Check `probes.json` for the recorded statuses and the two different hashes of `/guide/1`.
 
 ![Local demo: the source diagram connects 100 guides to the same pricing route returning HTTP 404.](crawl-preview.png)
 

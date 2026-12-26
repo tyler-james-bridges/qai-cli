@@ -64,6 +64,7 @@ export function parseOptions(args: string[]) {
       html: string,
       baseline: string,
       'require-coverage': { type: 'boolean' },
+      'require-link': { type: 'string', multiple: true },
       timeout: string,
       'budget-ms': string,
       'check-external': { type: 'boolean' },
@@ -83,6 +84,19 @@ export function parseOptions(args: string[]) {
   const requireCoverage = values['require-coverage'] ?? false;
   if (requireCoverage && !baseline) {
     throw new CrawlError('Use --require-coverage with --baseline <path>.');
+  }
+  const paths = values['require-link'] ?? [];
+  const [requiredPath] = paths;
+  if (
+    requiredPath !== undefined &&
+    (!baseline ||
+      paths.length !== 1 ||
+      !/^\/(?!\/)[a-zA-Z0-9._~/-]*$/.test(requiredPath) ||
+      new URL(requiredPath, url).pathname !== requiredPath)
+  ) {
+    throw new CrawlError(
+      'Use --require-link /pricing once with --baseline <path>. Use a plain same-origin path.',
+    );
   }
   const files = [report, json, html, baseline, process.env.GITHUB_STEP_SUMMARY || undefined].filter(
     (file) => file !== undefined,
@@ -104,6 +118,7 @@ export function parseOptions(args: string[]) {
     html,
     baseline,
     requireCoverage,
+    requiredLink: requiredPath ? new URL(requiredPath, url) : undefined,
     timeoutMs: timeout(values.timeout ?? '120s'),
     budgetMs: integer('budget-ms', values['budget-ms'] ?? '3000'),
     checkExternal: values['check-external'] ?? false,

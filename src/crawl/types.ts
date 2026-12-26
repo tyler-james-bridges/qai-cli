@@ -12,6 +12,7 @@ export interface Page {
   markdownLength: number;
   links: string[];
   linksAvailable: boolean;
+  requiredAnchor?: boolean;
   h1Count: number;
   hasLang: boolean;
   hasCanonical: boolean;
@@ -45,7 +46,16 @@ export interface BaselineCoverage {
   gaps: { path: string; count: number; reason: 'not crawled' | 'fetch failed' | 'ambiguous' }[];
 }
 
+export interface RequiredLink {
+  path: string;
+  head: Status | 'not requested';
+  present: number;
+  missing: string[];
+  unverified: string[];
+}
+
 export interface Comparison {
+  requiredLink?: RequiredLink;
   coverage: BaselineCoverage;
   added: Finding[];
   unchanged: number;

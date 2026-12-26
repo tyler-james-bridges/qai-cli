@@ -10,7 +10,7 @@ Find what a PR broke on pages you didn't touch. QAI uses Firecrawl to compare a 
 
 ## Try the 100-page demo without a key
 
-Start with Node 20+ and npm 10+. The demo runs the CLI from `main`, so a global install is unnecessary.
+Start with Node 20.19+ and npm 10+. The demo runs the CLI from `main`, so a global install is unnecessary.
 
 ```bash
 git clone --branch main --single-branch https://github.com/tyler-james-bridges/qai-cli.git

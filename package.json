@@ -62,7 +62,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.74.0",
     "@google/generative-ai": "^0.24.1",
-    "@mendable/firecrawl-js": "^4.60.0",
+    "@mendable/firecrawl-js": "^4.61.0",
     "@typesafe-ai/sdk": "^0.6.0",
     "htmlparser2": "^10.1.0",
     "ipaddr.js": "^2.5.0",

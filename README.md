@@ -421,7 +421,7 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-Pushing a `v*` tag runs [publish.yml](.github/workflows/publish.yml): it checks that `package.json` matches the tag (leading `v` stripped), runs `npm test`, then `npm publish --access public`. Requires repo secret `NPM_TOKEN` (npm Automation token with publish rights for `qai-cli`).
+Pushing a `v*` tag runs [publish.yml](.github/workflows/publish.yml): it checks that `package.json` matches the tag (leading `v` stripped), runs `npm test`, then `npm publish --access public`. No npm token is stored: npm's settings for `qai-cli` list this repository and `publish.yml` as a [trusted publisher](https://docs.npmjs.com/trusted-publishers). To publish an existing tag, run the workflow by hand and enter the tag.
 
 ## License
 

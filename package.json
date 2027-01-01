@@ -94,6 +94,6 @@
     "eslint-config-prettier": "^9.1.0",
     "js-yaml": "^4.3.3",
     "prettier": "^3.2.5",
-    "typescript": "5.9"
+    "typescript": "7.1"
   }
 }

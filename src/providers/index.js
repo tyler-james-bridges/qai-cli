@@ -301,15 +301,27 @@ function createProvider(providerName, apiKey, options = {}) {
   return new ProviderClass(apiKey, options);
 }
 
+function getNamedProvider(name) {
+  const requested = name.toLowerCase();
+  const env = { ...process.env, PROVIDER: requested };
+  const config = listConfiguredProviders(env).find((entry) => entry.provider === requested);
+  if (!config && PROVIDERS[requested]) {
+    throw new Error(`No API key provided for ${requested}. Set ${PROVIDER_KEYS[requested][0]}.`);
+  }
+  return createProvider(requested, config?.apiKey, config?.options);
+}
+
 /**
  * Get provider from environment (auto-detect or explicit).
  * When more than one provider has a key, billing/auth/model-not-found
  * errors fall through to the next one.
+ * A provider name selects that provider only, with no fallback.
  * @param {{ env?: NodeJS.ProcessEnv, createProvider?: Function, logger?: Console } | string} [options]
  * @returns {import('./base')}
  */
 function getProvider(options) {
-  const opts = options && typeof options === 'object' ? options : {};
+  if (options && typeof options === 'string') return getNamedProvider(options);
+  const opts = options || {};
   const env = opts.env || process.env;
   const create = opts.createProvider || createProvider;
   const logger = opts.logger || console;

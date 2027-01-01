@@ -60,7 +60,7 @@ async function analyzeWithAI(page, options = {}) {
   if (providerName && apiKey) {
     provider = createProvider(providerName, apiKey);
   } else {
-    provider = getProvider();
+    provider = getProvider(providerName);
   }
 
   // Capture page data

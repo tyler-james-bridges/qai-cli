@@ -6,6 +6,11 @@ const { generateTests } = require('./generate');
 
 const SCAN_FORMATS = ['markdown', 'json', 'all'];
 
+/** With --json, stdout holds only the report. Progress goes to stderr. */
+function sendProgressToStderr() {
+  console.log = console.error;
+}
+
 function dispatch(command) {
   if (command === 'review') {
     return runReview();
@@ -36,6 +41,8 @@ async function runReview() {
     }
   }
 
+  if (options.json) sendProgressToStderr();
+
   console.log('='.repeat(60));
   console.log('qai review');
   console.log('='.repeat(60));
@@ -52,7 +59,7 @@ async function runReview() {
   const duration = ((Date.now() - startTime) / 1000).toFixed(1);
 
   if (options.json) {
-    console.log(JSON.stringify(report, null, 2));
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     const markdown = formatReviewMarkdown(report);
     await fs.writeFile('review-report.md', markdown);
@@ -79,7 +86,7 @@ async function runReview() {
 
   const criticals = report.issues?.filter((i) => i.severity === 'critical').length || 0;
   if (criticals > 0) {
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
@@ -114,6 +121,8 @@ async function runGenerate() {
     process.exit(1);
   }
 
+  if (options.json) sendProgressToStderr();
+
   console.log('='.repeat(60));
   console.log('qai generate');
   console.log('='.repeat(60));
@@ -129,7 +138,7 @@ async function runGenerate() {
   const duration = ((Date.now() - startTime) / 1000).toFixed(1);
 
   if (options.json) {
-    console.log(JSON.stringify(result, null, 2));
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else {
     console.log('\n' + '='.repeat(60));
     console.log('Generation Summary');

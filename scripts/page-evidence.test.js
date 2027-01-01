@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const test = require('node:test');
 const { chromium } = require('playwright');
-const { capturePageData } = require('../src/analyze');
+const { analyzeWithAI, capturePageData } = require('../src/analyze');
 const BaseProvider = require('../src/providers/base');
 
 const SITE = 'https://example.test';
@@ -116,4 +116,16 @@ test('sees load-time evidence in a real browser', async () => {
     await browser.close();
     server.close();
   }
+});
+
+test('the provider option is honoured without an apiKey', async (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  process.env = { ANTHROPIC_API_KEY: 'a' };
+  await assert.rejects(
+    analyzeWithAI(loadedPage(), { provider: 'gemini' }),
+    /No API key provided for gemini/,
+  );
 });

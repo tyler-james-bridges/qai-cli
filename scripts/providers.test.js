@@ -330,3 +330,15 @@ test('getProvider throws the existing message when no key is configured', () => 
     /No API key provided\. Set one of: ANTHROPIC_API_KEY/,
   );
 });
+
+test('a named provider is used alone, whatever other keys are set', (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  process.env = { ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o' };
+  assert.equal(getProvider('OpenAI').constructor.name, 'OpenAIProvider');
+  assert.equal(getProvider('ollama').constructor.name, 'OllamaProvider');
+  assert.throws(() => getProvider('gemini'), /No API key provided for gemini/);
+  assert.throws(() => getProvider('nope'), /Unknown provider: nope/);
+});

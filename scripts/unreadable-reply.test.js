@@ -36,14 +36,18 @@ function reviewWithReply(reply, args = []) {
         env,
       });
       let output = '';
-      child.stdout.on('data', (chunk) => (output += chunk));
+      let stdout = '';
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+        stdout += chunk;
+      });
       child.stderr.on('data', (chunk) => (output += chunk));
       child.on('error', reject);
       child.on('close', (code) => {
         const wroteReport = fs.existsSync(path.join(repo, 'review-report.md'));
         server.close();
         cleanupRepo(repo);
-        resolve({ code, output, wroteReport });
+        resolve({ code, output, stdout, wroteReport });
       });
     });
   });
@@ -98,4 +102,11 @@ test('qai review still reports a readable clean reply', async () => {
   const result = await reviewWithReply('{"summary":"ok","issues":[],"score":95}');
   assert.equal(result.code, 0, result.output);
   assert.equal(result.wroteReport, true);
+});
+
+test('qai review --json prints only the report on stdout, and still fails on a critical issue', async () => {
+  const { code, output, stdout } = await reviewWithReply(COMPLETE, ['--json']);
+  assert.equal(JSON.parse(stdout).issues[0].title, 'SQL injection');
+  assert.match(output, /Reviewing with AI/);
+  assert.equal(code, 1);
 });

@@ -7,9 +7,11 @@ const providers = require('../src/providers');
 
 let replies = [];
 let modelCalls = 0;
+let lastPrompt = '';
 providers.getProvider = () => ({
-  generateTests: async () => {
+  generateTests: async (prompt) => {
     modelCalls += 1;
+    lastPrompt = prompt;
     return replies.shift();
   },
 });
@@ -94,4 +96,13 @@ test('fails before calling the model when no page loads', async (t) => {
   );
   assert.equal(modelCalls, 0);
   assert.equal(fs.existsSync(outDir), false);
+});
+
+test('source files get unit tests unless another framework is requested', async (t) => {
+  const { target, outDir } = workspace(t);
+  replies = [reply(file('a.test.js')), reply(file('b.test.js'))];
+  await generateTests({ target, outDir });
+  assert.match(lastPrompt, /Use Jest/);
+  await generateTests({ target, outDir, framework: 'playwright' });
+  assert.match(lastPrompt, /Use @playwright\/test/);
 });

@@ -31,6 +31,11 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
+      # These releases require Node 22. This package still supports Node 20.19.
+      - dependency-name: 'openai'
+        versions: ['>=7']
+      - dependency-name: '@typesafe-ai/sdk'
+        versions: ['>=0.7']
 
   # GitHub Actions
   - package-ecosystem: 'github-actions'

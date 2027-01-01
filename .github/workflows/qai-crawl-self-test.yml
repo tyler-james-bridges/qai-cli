@@ -25,7 +25,7 @@ jobs:
       matrix:
         page: [clean, broken, coverage]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Serve local site and Firecrawl v2 adapter
         run: |
           node scripts/crawl/site.js &
@@ -67,10 +67,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
       - run: npm ci
@@ -110,7 +110,7 @@ jobs:
           }
           if (pages.length > 5 || paths.size < 2) throw new Error('Insufficient multi-page evidence');
           NODE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: live-smoke

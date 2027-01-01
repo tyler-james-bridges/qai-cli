@@ -46,7 +46,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: '20'
     - name: Build the checked-out CLI
@@ -93,7 +93,7 @@ runs:
           echo "artifact=$(basename "$dir")"
           node -e 'const r = require("./qai-crawl.json"); console.log(`errors=${r.errors}\nwarnings=${r.warnings}`)'
         } >> "$GITHUB_OUTPUT"
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       id: reports
       with:
         name: ${{ steps.audit.outputs.artifact }}
@@ -104,7 +104,7 @@ runs:
         if-no-files-found: error
     - name: Update pull request report
       if: "!cancelled() && github.event_name == 'pull_request' && inputs.comment == 'true'"
-      uses: actions/github-script@v7
+      uses: actions/github-script@v9
       env:
         QAI_ACTION_PATH: ${{ github.action_path }}
         REPORT_JSON: ${{ steps.audit.outputs.json }}

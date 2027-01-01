@@ -1,8 +1,35 @@
 # Changelog
 
-## 4.0.0
+## 4.1.0
 
-First npm release since 3.3.0. It includes the changes listed under 3.4.0 below, which was never published to npm.
+First npm release since 3.3.0. It includes everything under 4.0.0 and 3.4.0 below, which were never published to npm. Read the 4.0.0 breaking changes before upgrading.
+
+### AI models
+
+- Replace the default models, which were retired or about to be: `claude-sonnet-5-6` for Anthropic, `gpt-6.2-sol` for OpenAI and Codex, and `gemini-3.8-flash` for Google.
+- Set `QAI_ANTHROPIC_MODEL`, `QAI_OPENAI_MODEL`, `QAI_CODEX_MODEL` or `QAI_GEMINI_MODEL` to use a different model.
+
+### Added
+
+- `qai guard` runs your tests against known and injected bugs, and fails if a bug goes unnoticed.
+- `qai-cli/challenge` checks whether a Playwright test notices when a label disappears.
+- `qai journey` checks local HTML in an offline browser and saves the evidence.
+- `qai gauntlet` simulates a multi-agent purchase with injected failures, replay and resume.
+- `qai crawl --require-link <path>` requires a link on every baseline page.
+- `qai flow --submit <button>` verifies a local form save without a model key.
+
+### Changed
+
+- `analyzeWithAI` uses the provider you name, without falling back to another one. It previously ignored `provider` unless `apiKey` was also set.
+- `qai generate` writes Jest tests for source files unless you pass `--framework`. URLs still get Playwright tests.
+- `qai review --json` and `qai generate --json` print only JSON on stdout. Progress goes to stderr.
+
+### Fixed
+
+- `qai crawl --baseline` accepts reports containing HTTP status codes from 600 to 999.
+- The npm package no longer includes tests and demo scripts.
+
+## 4.0.0 (not published to npm)
 
 ### Breaking changes
 

@@ -50,7 +50,7 @@ jobs:
 
       - name: Download Baseline Screenshots
         if: ${{ !inputs.update_baseline }}
-        uses: dawidd6/action-download-artifact@v3
+        uses: dawidd6/action-download-artifact@v28
         with:
           name: visual-baseline
           path: ${{ env.BASELINE_DIR }}

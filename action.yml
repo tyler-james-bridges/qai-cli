@@ -49,6 +49,7 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: '20'
+        package-manager-cache: false
     - name: Build the checked-out CLI
       shell: bash
       working-directory: ${{ github.action_path }}

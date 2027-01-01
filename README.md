@@ -186,6 +186,8 @@ Save `FIRECRAWL_API_KEY` as an Actions secret. Add this step after your preview 
     fail-on: error
 ```
 
+Self-hosted runners need Actions Runner 2.327.1 or newer.
+
 The action uploads HTML, Markdown and JSON and writes the step summary before applying the threshold. Optional inputs: `baseline`, `require-coverage`, `limit`, `include`, `exclude`, `fail-on` and `comment`. To gate only new findings, supply the workspace path to a trusted baseline JSON file. Add `require-coverage: true` to block incomplete comparisons. Set `comment: true` and grant `pull-requests: write` to update one comment on `pull_request`. The outputs `errors` and `warnings` count all current findings. `report-path` points to Markdown.
 
 ## Replay a verification contract

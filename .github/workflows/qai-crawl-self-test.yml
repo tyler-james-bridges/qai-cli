@@ -110,7 +110,7 @@ jobs:
           }
           if (pages.length > 5 || paths.size < 2) throw new Error('Insufficient multi-page evidence');
           NODE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: live-smoke

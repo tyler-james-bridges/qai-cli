@@ -113,7 +113,7 @@ jobs:
             "${{ env.BASELINE_DIR }}"
 
       - name: Upload Current Screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-screenshots-${{ github.run_number }}
           path: ${{ env.SCREENSHOTS_DIR }}
@@ -121,7 +121,7 @@ jobs:
 
       - name: Upload Diff Images
         if: ${{ !inputs.update_baseline && steps.comparison.outputs.report_exists == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-diff-${{ github.run_number }}
           path: ${{ env.DIFF_DIR }}
@@ -130,7 +130,7 @@ jobs:
 
       - name: Upload Baseline (for future comparisons)
         if: ${{ inputs.update_baseline || steps.comparison.outputs.no_baseline == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-baseline
           path: ${{ env.BASELINE_DIR }}
@@ -138,7 +138,7 @@ jobs:
 
       - name: Upload Regression Report
         if: ${{ !inputs.update_baseline }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-regression-report-${{ github.run_number }}
           path: visual-regression-report.md

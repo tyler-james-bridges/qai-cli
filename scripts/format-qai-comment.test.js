@@ -24,7 +24,7 @@ const review = workflow('qai-review');
 const smoke = workflow('qa-engineer');
 
 async function post(steps, output, { comments = [], head = sha, risk, gate = 'success' } = {}) {
-  const step = steps.find(s => s.uses === 'actions/github-script@v7');
+  const step = steps.find(s => s.uses?.startsWith('actions/github-script@'));
   const script = new AsyncFunction('context', 'github', 'require', 'process', step.with.script);
   const writes = [];
   const issues = {

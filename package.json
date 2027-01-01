@@ -90,7 +90,7 @@
   "devDependencies": {
     "@types/node": "^20.19.43",
     "@types/picomatch": "^4.0.3",
-    "eslint": "^8.56.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^9.1.0",
     "js-yaml": "^4.3.3",
     "prettier": "^3.2.5",

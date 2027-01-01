@@ -119,7 +119,7 @@ jobs:
           NODE
 
       - name: Post Review Comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         continue-on-error: true
         env:
           OUTCOME: ${{ steps.classify.outputs.outcome }}

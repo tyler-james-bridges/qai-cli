@@ -8,14 +8,26 @@ class BaseProvider {
   }
 
   /**
+   * Send one prompt and return the reply text. The only method a provider must implement.
+   * @param {string} prompt
+   * @param {{ screenshots?: Object[], maxTokens: number }} options
+   * @returns {Promise<string>}
+   */
+  // eslint-disable-next-line no-unused-vars
+  async ask(prompt, options) {
+    throw new Error('ask() must be implemented by subclass');
+  }
+
+  /**
    * Analyze page capture data and return QA findings
    * @param {Object} captureData - Page capture data
    * @param {Object} options - Analysis options
    * @returns {Promise<Object>} QA report
    */
-  // eslint-disable-next-line no-unused-vars
   async analyze(captureData, options = {}) {
-    throw new Error('analyze() must be implemented by subclass');
+    const prompt = this.buildPrompt(captureData, options);
+    const { screenshots } = captureData;
+    return this.parseResponse(await this.ask(prompt, { screenshots, maxTokens: 4096 }), 'bugs');
   }
 
   /**
@@ -25,9 +37,9 @@ class BaseProvider {
    * @param {Object} options - Review options
    * @returns {Promise<Object>} Review report
    */
-  // eslint-disable-next-line no-unused-vars
   async reviewCode(diff, context, options = {}) {
-    throw new Error('reviewCode() must be implemented by subclass');
+    const prompt = this.buildReviewPrompt(diff, context, options);
+    return this.parseResponse(await this.ask(prompt, { maxTokens: 8192 }), 'issues');
   }
 
   /**
@@ -35,9 +47,12 @@ class BaseProvider {
    * @param {string} prompt - The generation prompt
    * @returns {Promise<string>} Raw LLM response (JSON array of files)
    */
-  // eslint-disable-next-line no-unused-vars
   async generateTests(prompt) {
-    throw new Error('generateTests() must be implemented by subclass');
+    return this.ask(prompt, { maxTokens: 8192 });
+  }
+
+  describeScreenshot({ viewport, width, height }) {
+    return `[Screenshot: ${viewport} - ${width}x${height}]`;
   }
 
   /**

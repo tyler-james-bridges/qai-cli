@@ -8,51 +8,16 @@ class GeminiProvider extends BaseProvider {
     this.model = options.model || 'gemini-1.5-flash';
   }
 
-  async analyze(captureData, options = {}) {
-    const prompt = this.buildPrompt(captureData, options);
+  async ask(prompt, { screenshots = [] }) {
+    const images = screenshots.flatMap((screenshot) => [
+      { inlineData: { mimeType: 'image/png', data: screenshot.buffer.toString('base64') } },
+      { text: this.describeScreenshot(screenshot) },
+    ]);
+
     const model = this.genAI.getGenerativeModel({ model: this.model });
-
-    // Build content array with images
-    const parts = [];
-
-    // Add screenshots as images
-    for (const screenshot of captureData.screenshots) {
-      parts.push({
-        inlineData: {
-          mimeType: 'image/png',
-          data: screenshot.buffer.toString('base64'),
-        },
-      });
-      parts.push({
-        text: `[Screenshot: ${screenshot.viewport} - ${screenshot.width}x${screenshot.height}]`,
-      });
-    }
-
-    // Add the analysis prompt
-    parts.push({ text: prompt });
-
-    const result = await model.generateContent(parts);
-    const response = await result.response;
-    const responseText = response.text();
-
-    return this.parseResponse(responseText, 'bugs');
-  }
-  async generateTests(prompt) {
-    const model = this.genAI.getGenerativeModel({ model: this.model });
-    const result = await model.generateContent([{ text: prompt }]);
+    const result = await model.generateContent([...images, { text: prompt }]);
     const response = await result.response;
     return response.text();
-  }
-
-  async reviewCode(diff, context, options = {}) {
-    const prompt = this.buildReviewPrompt(diff, context, options);
-    const model = this.genAI.getGenerativeModel({ model: this.model });
-
-    const result = await model.generateContent([{ text: prompt }]);
-    const response = await result.response;
-    const responseText = response.text();
-
-    return this.parseResponse(responseText, 'issues');
   }
 }
 

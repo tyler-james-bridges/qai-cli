@@ -8,73 +8,26 @@ class OpenAIProvider extends BaseProvider {
     this.model = options.model || 'gpt-4o';
   }
 
-  async analyze(captureData, options = {}) {
-    const prompt = this.buildPrompt(captureData, options);
-
-    // Build content array with images
-    const content = [];
-
-    // Add screenshots as images
-    for (const screenshot of captureData.screenshots) {
-      content.push({
+  async ask(prompt, { screenshots, maxTokens }) {
+    const images = screenshots?.flatMap((screenshot) => [
+      {
         type: 'image_url',
         image_url: {
           url: `data:image/png;base64,${screenshot.buffer.toString('base64')}`,
           detail: 'high',
         },
-      });
-      content.push({
-        type: 'text',
-        text: `[Screenshot: ${screenshot.viewport} - ${screenshot.width}x${screenshot.height}]`,
-      });
-    }
+      },
+      { type: 'text', text: this.describeScreenshot(screenshot) },
+    ]);
 
-    // Add the analysis prompt
-    content.push({
-      type: 'text',
-      text: prompt,
-    });
-
+    const content = images ? [...images, { type: 'text', text: prompt }] : prompt;
     const response = await this.client.chat.completions.create({
       model: this.model,
-      max_tokens: 4096,
-      messages: [
-        {
-          role: 'user',
-          content,
-        },
-      ],
-    });
-
-    const responseText = response.choices[0]?.message?.content || '';
-    return this.parseResponse(responseText, 'bugs');
-  }
-  async generateTests(prompt) {
-    const response = await this.client.chat.completions.create({
-      model: this.model,
-      max_tokens: 8192,
-      messages: [{ role: 'user', content: prompt }],
+      max_tokens: maxTokens,
+      messages: [{ role: 'user', content }],
     });
 
     return response.choices[0]?.message?.content || '';
-  }
-
-  async reviewCode(diff, context, options = {}) {
-    const prompt = this.buildReviewPrompt(diff, context, options);
-
-    const response = await this.client.chat.completions.create({
-      model: this.model,
-      max_tokens: 8192,
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-    });
-
-    const responseText = response.choices[0]?.message?.content || '';
-    return this.parseResponse(responseText, 'issues');
   }
 }
 

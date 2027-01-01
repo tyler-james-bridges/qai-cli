@@ -40,7 +40,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -93,7 +93,7 @@ jobs:
           PLAYWRIGHT_BASE_URL: ${{ inputs.preview_url }}
 
       - name: Checkout qai-cli
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: tyler-james-bridges/qai-cli
           ref: main

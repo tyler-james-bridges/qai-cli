@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
@@ -37,7 +37,7 @@ jobs:
 
       # Read head files as data only. Never resolve scripts or dependencies from this directory.
       - name: Checkout review context
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: review-source
           ref: ${{ github.event.pull_request.head.sha }}

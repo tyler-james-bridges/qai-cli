@@ -98,7 +98,7 @@ jobs:
           exit 1
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # Provider keys and the PR write token must only reach trusted code.
           ref: ${{ github.event.pull_request.base.sha || github.sha }}

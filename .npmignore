@@ -3,10 +3,12 @@
 benchmarks/
 docs/
 examples/
-.husky/
 .eslintrc.json
 .prettierrc.json
 scripts/crawl/
+scripts/guard/
+scripts/verify/
+scripts/*.test.*
 src/crawl/
 tsconfig.json
 qai-crawl-report.md

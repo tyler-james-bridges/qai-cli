@@ -67,7 +67,7 @@
     "visual:update-baseline": "node scripts/visual-regression.cjs update-baseline"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.74.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@google/generative-ai": "^0.24.1",
     "@mendable/firecrawl-js": "^4.61.0",
     "@typesafe-ai/sdk": "^0.6.0",

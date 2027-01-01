@@ -91,9 +91,8 @@ function ollamaConfig(env) {
 function keyedConfig(name, env, genericKey) {
   const apiKey = firstEnv(env, PROVIDER_KEYS[name] || []) || genericKey;
   if (!apiKey) return null;
-  const options = {};
-  if (name === 'codex') options.model = 'codex-mini-latest';
-  return { provider: name, apiKey, options };
+  const model = firstEnv(env, [`QAI_${name.toUpperCase()}_MODEL`]);
+  return { provider: name, apiKey, options: model ? { model } : {} };
 }
 
 /**

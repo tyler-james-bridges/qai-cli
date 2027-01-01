@@ -7,6 +7,7 @@ const {
   listConfiguredProviders,
   isFallbackProviderError,
   invokeWithFallback,
+  createProvider,
   getProvider,
 } = require('../src/providers');
 
@@ -105,8 +106,16 @@ test('auto-detect still prefers anthropic, then openai, codex, and gemini', () =
     }),
     ['anthropic', 'openai', 'codex', 'gemini'],
   );
-  const codex = listConfiguredProviders({ CODEX_API_KEY: 'test-codex-key' })[0];
-  assert.equal(codex.options.model, 'codex-mini-latest');
+});
+
+test('QAI_<PROVIDER>_MODEL overrides that provider only', () => {
+  const [anthropic, openai] = listConfiguredProviders({
+    ANTHROPIC_API_KEY: 'a',
+    OPENAI_API_KEY: 'o',
+    QAI_OPENAI_MODEL: 'my-model',
+  });
+  assert.deepEqual(anthropic.options, {});
+  assert.equal(createProvider('openai', 'o', openai.options).model, 'my-model');
 });
 
 test('PROVIDER=ollama is used even when an Anthropic key is set', () => {

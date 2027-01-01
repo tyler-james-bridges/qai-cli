@@ -42,3 +42,25 @@ test('each provider sends screenshots with a scan and only text with a review', 
     assert.ok(sent.includes('the-diff') && !sent.includes(image), name);
   }
 });
+
+test('requests leave room for thinking and use parameters current models accept', async () => {
+  const sent = {};
+  const openai = createProvider('openai', 'k');
+  const create = async (request) => {
+    sent.openai = request;
+    return { choices: [{ message: { content: '{"issues":[]}' } }] };
+  };
+  openai.client = { chat: { completions: { create } } };
+  await openai.reviewCode('diff', {});
+  assert.equal(sent.openai.max_completion_tokens, 16000);
+  assert.equal('max_tokens' in sent.openai, false);
+
+  const anthropic = createProvider('anthropic', 'k');
+  const thinking = { type: 'thinking', thinking: '' };
+  const text = { type: 'text', text: '{"issues":[]}' };
+  let reply = { stop_reason: 'end_turn', content: [thinking, text] };
+  anthropic.client = { messages: { create: async () => reply } };
+  assert.deepEqual((await anthropic.reviewCode('diff', {})).issues, []);
+  reply = { stop_reason: 'refusal', content: [] };
+  await assert.rejects(anthropic.reviewCode('diff', {}), /declined this request/);
+});

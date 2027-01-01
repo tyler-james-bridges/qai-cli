@@ -5,7 +5,7 @@ class OpenAIProvider extends BaseProvider {
   constructor(apiKey, options = {}) {
     super(apiKey, options);
     this.client = new OpenAI({ apiKey });
-    this.model = options.model || 'gpt-4o';
+    this.model = options.model || 'gpt-6.2-sol';
   }
 
   async ask(prompt, { screenshots, maxTokens }) {
@@ -23,7 +23,7 @@ class OpenAIProvider extends BaseProvider {
     const content = images ? [...images, { type: 'text', text: prompt }] : prompt;
     const response = await this.client.chat.completions.create({
       model: this.model,
-      max_tokens: maxTokens,
+      max_completion_tokens: maxTokens,
       messages: [{ role: 'user', content }],
     });
 

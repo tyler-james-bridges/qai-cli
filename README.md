@@ -355,12 +355,13 @@ qai flow http://127.0.0.1:3000 "Create a board, list, and card" \
 
 Set one env var for AI commands:
 
-| Provider  | Env var             | Default model    |
-| --------- | ------------------- | ---------------- |
-| Anthropic | `ANTHROPIC_API_KEY` | claude-sonnet-4  |
-| OpenAI    | `OPENAI_API_KEY`    | gpt-4o           |
-| Google    | `GEMINI_API_KEY`    | gemini-1.5-flash |
-| Ollama    | `OLLAMA_BASE_URL`   | llava            |
+| Provider  | Env var             | Default model     | Change the model with |
+| --------- | ------------------- | ----------------- | --------------------- |
+| Anthropic | `ANTHROPIC_API_KEY` | claude-sonnet-5-6 | `QAI_ANTHROPIC_MODEL` |
+| OpenAI    | `OPENAI_API_KEY`    | gpt-6.2-sol       | `QAI_OPENAI_MODEL`    |
+| Codex     | `CODEX_API_KEY`     | gpt-6.2-sol       | `QAI_CODEX_MODEL`     |
+| Google    | `GEMINI_API_KEY`    | gemini-3.8-flash  | `QAI_GEMINI_MODEL`    |
+| Ollama    | `OLLAMA_BASE_URL`   | llava             | `OLLAMA_MODEL`        |
 
 Ollama reads `OLLAMA_BASE_URL` (default `http://localhost:11434`) and `OLLAMA_MODEL` (default `llava`).
 

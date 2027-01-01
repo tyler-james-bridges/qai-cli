@@ -4,21 +4,21 @@ This site contains intentional bugs for testing qai. `docs/smoke/` is a separate
 
 | Bug                                    | Category      | Severity | Location                 |
 | -------------------------------------- | ------------- | -------- | ------------------------ |
-| Broken "Resources" link                | Functional    | High     | index.html:14            |
-| Missing alt text on hero image         | Accessibility | Medium   | index.html:19            |
-| Hero image 404                         | Network       | Medium   | index.html:19            |
-| Mobile nav doesn't work                | Functional    | High     | style.css:186, app.js:56 |
-| Horizontal scroll on mobile            | Visual        | Medium   | style.css:79             |
-| Missing focus styles                   | Accessibility | Medium   | style.css:197            |
-| Form has no validation                 | Functional    | Medium   | index.html:75-82         |
-| Email input wrong type                 | Accessibility | Low      | index.html:79            |
+| Broken "Resources" link                | Functional    | High     | index.html:15            |
+| Missing alt text on hero image         | Accessibility | Medium   | index.html:23            |
+| Hero image 404                         | Network       | Medium   | index.html:24            |
+| Mobile nav doesn't work                | Functional    | High     | style.css:298, app.js:73 |
+| Horizontal scroll on mobile            | Visual        | Medium   | style.css:129            |
+| Missing focus styles                   | Accessibility | Medium   | style.css:248            |
+| Form has no validation                 | Functional    | Medium   | app.js:30                |
+| Email input wrong type                 | Accessibility | Low      | index.html:105           |
 | Console error: undefined siteConfig    | JavaScript    | Medium   | app.js:7                 |
-| Console error: undefined trackPurchase | JavaScript    | Medium   | app.js:51                |
-| Console error: undefined analytics     | JavaScript    | Low      | app.js:71                |
-| No required fields on form             | Functional    | Medium   | index.html:75-82         |
-| Disabled button with no explanation    | UX            | Low      | index.html:66            |
-| Scroll handler not throttled           | Performance   | Low      | app.js:62                |
-| Generic form error message             | UX            | Low      | app.js:41                |
+| Console error: undefined trackPurchase | JavaScript    | Medium   | app.js:61                |
+| Console error: undefined analytics     | JavaScript    | Low      | app.js:91                |
+| No required fields on form             | Functional    | Medium   | index.html:101-109       |
+| Disabled button with no explanation    | UX            | Low      | index.html:90            |
+| Scroll handler not throttled           | Performance   | Low      | app.js:79                |
+| Generic form error message             | UX            | Low      | app.js:44                |
 
 ## Expected QA Findings
 

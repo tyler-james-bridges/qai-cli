@@ -4,7 +4,7 @@ export interface AnalysisOptions {
   /** Viewports to test (default: ['desktop', 'mobile']) */
   viewports?: ('mobile' | 'tablet' | 'desktop')[];
   /** Focus area for analysis */
-  focus?: 'all' | 'accessibility' | 'performance' | 'forms' | 'visual';
+  focus?: 'all' | 'accessibility' | 'performance' | 'forms' | 'visual' | 'responsive';
   /** LLM provider to use */
   provider?: 'anthropic' | 'openai' | 'gemini' | 'ollama' | 'codex';
   /** API key (uses env var if not provided) */
@@ -95,7 +95,7 @@ export interface ViewportConfig {
  * @example
  * ```typescript
  * import { test, expect } from '@playwright/test';
- * import { analyzeWithAI } from 'qaie';
+ * import { analyzeWithAI } from 'qai-cli';
  *
  * test('AI QA: homepage', async ({ page }) => {
  *   await page.goto('/');

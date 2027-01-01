@@ -15,13 +15,22 @@ updates:
     assignees:
       - 'tyler-james-bridges'
     commit-message:
-      prefix: 'chore(deps):'
-      prefix-development: 'chore(deps-dev):'
+      prefix: 'chore'
+      prefix-development: 'chore'
       include: 'scope'
     allow:
       # Allow security and runtime updates for dependencies
       - dependency-type: 'production'
       - dependency-type: 'development'
+    ignore:
+      # Node types must match the oldest supported Node version.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # These majors need config or source changes, so upgrade them by hand.
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
 
   # GitHub Actions
   - package-ecosystem: 'github-actions'
@@ -34,5 +43,5 @@ updates:
     reviewers:
       - 'tyler-james-bridges'
     commit-message:
-      prefix: 'ci(actions):'
+      prefix: 'ci'
       include: 'scope'

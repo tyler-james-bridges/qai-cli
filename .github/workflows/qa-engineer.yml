@@ -69,6 +69,8 @@ concurrency:
 
 jobs:
   qa-test:
+    # GitHub gives Dependabot runs no repository secrets, so the AI scan cannot run.
+    if: github.actor != 'dependabot[bot]'
     # The locked Playwright version has no Chromium dependencies for Ubuntu 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 12

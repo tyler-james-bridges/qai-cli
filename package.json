@@ -73,7 +73,7 @@
     "@typesafe-ai/sdk": "^0.6.0",
     "htmlparser2": "^12.0.0",
     "ipaddr.js": "^2.5.0",
-    "openai": "^6.21.0",
+    "openai": "^6.49.0",
     "picomatch": "^4.0.7",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.58.2",

@@ -5,7 +5,7 @@ class AnthropicProvider extends BaseProvider {
   constructor(apiKey, options = {}) {
     super(apiKey, options);
     this.client = new Anthropic({ apiKey });
-    this.model = options.model || 'claude-sonnet-4-20250514';
+    this.model = options.model || 'claude-sonnet-5-6';
   }
 
   async ask(prompt, { screenshots, maxTokens }) {
@@ -28,6 +28,9 @@ class AnthropicProvider extends BaseProvider {
       messages: [{ role: 'user', content }],
     });
 
+    if (response.stop_reason === 'refusal') {
+      throw new Error('The model declined this request, so there is no result.');
+    }
     return response.content
       .filter((block) => block.type === 'text')
       .map((block) => block.text)

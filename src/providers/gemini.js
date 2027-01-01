@@ -5,7 +5,7 @@ class GeminiProvider extends BaseProvider {
   constructor(apiKey, options = {}) {
     super(apiKey, options);
     this.genAI = new GoogleGenerativeAI(apiKey);
-    this.model = options.model || 'gemini-1.5-flash';
+    this.model = options.model || 'gemini-3.8-flash';
   }
 
   async ask(prompt, { screenshots = [] }) {

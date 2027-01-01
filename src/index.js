@@ -156,8 +156,9 @@ Generate options:
 
 Environment (AI commands only):
   ANTHROPIC_API_KEY           Use Anthropic Claude
-  OPENAI_API_KEY              Use OpenAI GPT-4
+  OPENAI_API_KEY              Use OpenAI GPT
   GEMINI_API_KEY              Use Google Gemini
+  QAI_<PROVIDER>_MODEL        Override the default model, such as QAI_OPENAI_MODEL
   OLLAMA_BASE_URL             Ollama base URL (default http://localhost:11434)
   PROVIDER, QAI_PROVIDER      Provider to try first
   API_KEY                     Key for PROVIDER when no provider-specific key is set

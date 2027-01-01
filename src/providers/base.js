@@ -1,3 +1,6 @@
+// Thinking counts toward this limit on current models, so leave room for the reply.
+const MAX_TOKENS = 16000;
+
 /**
  * Base provider class - defines the interface for all LLM providers
  */
@@ -27,7 +30,7 @@ class BaseProvider {
   async analyze(captureData, options = {}) {
     const prompt = this.buildPrompt(captureData, options);
     const { screenshots } = captureData;
-    return this.parseResponse(await this.ask(prompt, { screenshots, maxTokens: 4096 }), 'bugs');
+    return this.parseResponse(await this.ask(prompt, { screenshots, maxTokens: MAX_TOKENS }), 'bugs');
   }
 
   /**
@@ -39,7 +42,7 @@ class BaseProvider {
    */
   async reviewCode(diff, context, options = {}) {
     const prompt = this.buildReviewPrompt(diff, context, options);
-    return this.parseResponse(await this.ask(prompt, { maxTokens: 8192 }), 'issues');
+    return this.parseResponse(await this.ask(prompt, { maxTokens: MAX_TOKENS }), 'issues');
   }
 
   /**
@@ -48,7 +51,7 @@ class BaseProvider {
    * @returns {Promise<string>} Raw LLM response (JSON array of files)
    */
   async generateTests(prompt) {
-    return this.ask(prompt, { maxTokens: 8192 });
+    return this.ask(prompt, { maxTokens: MAX_TOKENS });
   }
 
   describeScreenshot({ viewport, width, height }) {

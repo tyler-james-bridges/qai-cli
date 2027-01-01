@@ -103,3 +103,12 @@ test('an output format that writes no report is rejected, and sarif is not adver
   assert.deepEqual(outputs, {});
   assert.doesNotMatch(action.inputs.output_format.description, /sarif/i);
 });
+
+test('the public actions never look for a lockfile in the calling repository', () => {
+  for (const file of ['action.yml', 'scan/action.yml']) {
+    const { steps } = load(fs.readFileSync(path.join(root, file), 'utf8')).runs;
+    const setup = steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+    assert.equal(setup.with['package-manager-cache'], false, file);
+    assert.equal(setup.with.cache, undefined, file);
+  }
+});

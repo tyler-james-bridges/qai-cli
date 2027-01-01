@@ -21,7 +21,7 @@ const { getProvider } = require('./providers');
  * @param {Object} options
  * @param {string} options.target - URL or file/directory path
  * @param {string} [options.outDir] - Output directory for generated tests (default: ./tests/generated)
- * @param {string} [options.framework] - Test framework (playwright, jest, vitest)
+ * @param {string} [options.framework] - playwright, jest or vitest (default: playwright for URLs, jest for files)
  * @param {string} [options.pattern] - Glob pattern for batch file mode
  * @param {string} [options.baseUrl] - Base URL for generated E2E tests
  * @param {boolean} [options.dryRun] - Print tests to stdout instead of writing files
@@ -31,7 +31,6 @@ async function generateTests(options = {}) {
   const {
     target,
     outDir = './tests/generated',
-    framework = 'playwright',
     dryRun = false,
   } = options;
 
@@ -41,6 +40,8 @@ async function generateTests(options = {}) {
 
   // Determine mode: URL or file
   const isUrl = target.startsWith('http://') || target.startsWith('https://');
+
+  const framework = options.framework || (isUrl ? 'playwright' : 'jest');
 
   if (isUrl) {
     return generateE2ETests({ ...options, url: target, outDir, framework, dryRun });

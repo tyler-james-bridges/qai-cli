@@ -226,3 +226,14 @@ test('reject invalid or inconsistent reports with safe guidance', () => {
     });
   }
 });
+
+test('accept nonstandard status codes that the crawler itself reports', () => {
+  for (const status of [600, 999]) {
+    const before = page(old + '/', { links: [old + '/gone'] });
+    const statuses = new Map([[old + '/gone', status]]);
+    const pages = [before, page(old + '/b', { status })];
+    const result = audit(pages, { statuses, checkExternal: true, budgetMs: 100 }, 20);
+    const { findings } = parseBaseline(json(result));
+    assert.equal(findings.filter((f) => f.message.includes(`HTTP ${status}`)).length, 2);
+  }
+});

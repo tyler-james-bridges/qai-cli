@@ -36,7 +36,7 @@ function path(url: URL) {
 // Older reports have messages but no reason IDs. Only accept messages the checks emit.
 const responseTime = /^Crawl-time response: \d+(?:\.\d+)? ms \(budget (\d+) ms\)\.$/;
 const messages = {
-  'http-status': [/^Page fetch failed\.$/, /^HTTP [1-5]\d\d\.$/, /^\d+ redirects \(maximum 2\)\.$/],
+  'http-status': [/^Page fetch failed\.$/, /^HTTP [1-9]\d\d\.$/, /^\d+ redirects \(maximum 2\)\.$/],
   'missing-content': [
     /^Short body: \d+ markdown characters \(minimum 200\)\.$/,
     /^Missing title\.$/,
@@ -65,7 +65,7 @@ function parseFinding(value: unknown, sources: Set<string>): Finding {
     const kind = target.origin === source.origin ? 'Internal' : 'External';
     const prefix = `${kind} link ${target.href}: `;
     if (!message.startsWith(prefix)) invalid();
-    if (!/^(?:request failed|HTTP [45]\d\d)\.$/.test(message.slice(prefix.length))) invalid();
+    if (!/^(?:request failed|HTTP [4-9]\d\d)\.$/.test(message.slice(prefix.length))) invalid();
     return { check, severity, message, url, target: target.href };
   }
   if (
@@ -101,7 +101,7 @@ export function parseBaseline(raw: string, compareKey?: Buffer): Baseline {
     const { status } = page;
     if (
       status != null &&
-      (typeof status !== 'number' || !Number.isInteger(status) || status < 100 || status > 599)
+      (typeof status !== 'number' || !Number.isInteger(status) || status < 100 || status > 999)
     ) {
       invalid();
     }

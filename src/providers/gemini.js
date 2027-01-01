@@ -35,7 +35,7 @@ class GeminiProvider extends BaseProvider {
     const response = await result.response;
     const responseText = response.text();
 
-    return this.parseResponse(responseText);
+    return this.parseResponse(responseText, 'bugs');
   }
   async generateTests(prompt) {
     const model = this.genAI.getGenerativeModel({ model: this.model });
@@ -52,7 +52,7 @@ class GeminiProvider extends BaseProvider {
     const response = await result.response;
     const responseText = response.text();
 
-    return this.parseResponse(responseText);
+    return this.parseResponse(responseText, 'issues');
   }
 }
 

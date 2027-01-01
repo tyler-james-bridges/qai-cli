@@ -34,20 +34,8 @@ function stubFactory(handlers) {
   const create = (provider) => {
     calls.push(provider);
     const handler = handlers[provider];
-    return {
-      async reviewCode() {
-        if (typeof handler === 'function') return handler();
-        return handler;
-      },
-      async analyze() {
-        if (typeof handler === 'function') return handler();
-        return handler;
-      },
-      async generateTests() {
-        if (typeof handler === 'function') return handler();
-        return handler;
-      },
-    };
+    const reply = async () => (typeof handler === 'function' ? handler() : handler);
+    return { reviewCode: reply, analyze: reply, generateTests: reply };
   };
   return { calls, create };
 }

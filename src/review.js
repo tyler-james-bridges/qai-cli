@@ -8,7 +8,7 @@
  *   const report = await reviewPR({ pr: 42, base: 'main' });
  */
 
-const { execSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { getProvider } = require('./providers');
@@ -64,14 +64,14 @@ function getDiff({ pr, base, cwd }) {
   try {
     if (pr) {
       // Fetch PR diff via gh CLI
-      return execSync(`gh pr diff ${pr} --color=never`, {
+      return execFileSync('gh', ['pr', 'diff', String(pr), '--color=never'], {
         cwd,
         encoding: 'utf-8',
         maxBuffer: 10 * 1024 * 1024,
       });
     } else {
       // Diff current branch against base
-      return execSync(`git diff ${base}...HEAD`, {
+      return execFileSync('git', ['diff', `${base}...HEAD`], {
         cwd,
         encoding: 'utf-8',
         maxBuffer: 10 * 1024 * 1024,
@@ -247,24 +247,26 @@ function findImports(filePath, _cwd) {
 function findDependents(filePath, cwd) {
   const basename = path.basename(filePath, path.extname(filePath));
 
-  try {
-    // Use grep to find files that reference this module
-    const result = execSync(
-      'grep -rl --include="*.js" --include="*.ts" --include="*.jsx" --include="*.tsx" ' +
-        '--exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.git --exclude-dir=dist ' +
-        `"${basename}" . 2>/dev/null | head -20`,
-      { cwd, encoding: 'utf-8', timeout: 10000 },
-    );
+  // File names come from the PR, so pass them as an argument, never through a shell.
+  const { stdout } = spawnSync(
+    'grep',
+    [
+      '-rlF',
+      ...['js', 'ts', 'jsx', 'tsx'].map((ext) => `--include=*.${ext}`),
+      ...['node_modules', '.next', '.git', 'dist'].map((dir) => `--exclude-dir=${dir}`),
+      '-e',
+      basename,
+      '.',
+    ],
+    { cwd, encoding: 'utf-8', timeout: 10000, maxBuffer: 10 * 1024 * 1024 },
+  );
 
-    return result
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((f) => f.replace(/^\.\//, ''))
-      .filter((f) => f !== filePath); // Exclude self
-  } catch {
-    return [];
-  }
+  return (stdout || '')
+    .split('\n')
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((f) => f.replace(/^\.\//, ''))
+    .filter((f) => f !== filePath); // Exclude self
 }
 
 /**

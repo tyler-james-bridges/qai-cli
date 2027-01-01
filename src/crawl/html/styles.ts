@@ -1,6 +1,8 @@
 export const styles = `
 :root {
   --ink: #1c1e20; --muted: #616569; --rule: #d9dad7; --sheet: #fafaf8;
+  --teal: #00b8a6; --teal-ink: #102421; --teal-text: #006d63;
+  --teal-line: #00887b; --teal-light: #49e1cf; --teal-tint: #e4f9f5;
   --mono: 'SFMono-Regular', Menlo, Consolas, monospace;
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   color: var(--ink); background: var(--sheet); font-variant-numeric: tabular-nums;
@@ -12,14 +14,14 @@ body, button, a { overflow-wrap: anywhere }
 button, a { color: inherit; font: inherit; background: none; text-decoration: none }
 button { padding: 0; border: 0; cursor: pointer }
 button:disabled { opacity: .4; cursor: default }
-:focus-visible { outline: 3px solid #2367c5; outline-offset: 4px }
+:focus-visible { outline: 3px solid var(--teal-line); outline-offset: 4px }
 a:hover { text-decoration: underline; text-underline-offset: .18em }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6;
   stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: middle }
-.error { --tone: #bb341b; --bright: #ff684b; --tint: #fff2ed }
+.error { --tone: #5456c9; --bright: #afb4ff; --tint: #f0f1ff }
 .warn { --tone: #905309; --bright: #ffc366; --tint: #fff8e7 }
-.pass { --tone: #087350; --bright: #64e3b2; --tint: #edf9f2 }
+.pass { --tone: var(--teal-text); --bright: var(--teal-light); --tint: var(--teal-tint) }
 .info { --tone: #484d53 }
 header, .brand, .meta, .verdict, .bar, .filters, summary, .severity, .labels, .result,
 .source, .source button, .pager, .evidence, .copy { display: flex; align-items: center }
@@ -53,10 +55,10 @@ h1 { font-size: clamp(32px,4vw,48px); line-height: 1.1; letter-spacing: -.032em;
 .filters { gap: 30px }
 .filters button { color: var(--muted); font-weight: 550; padding: 13px 0;
   border-bottom: 2px solid transparent; margin-bottom: -1px }
-.filters button:hover, .filters [aria-pressed=true] { color: var(--ink); border-color: currentColor }
+.filters button:hover, .filters [aria-pressed=true] { color: var(--ink); border-color: var(--teal-line) }
 .filters b { background: #eaeae7; padding: 2px 7px; margin-left: 4px;
   border-radius: 5px; font: 12px/1.4 var(--mono) }
-.filters [aria-pressed=true] b { background: var(--ink); color: white }
+.filters [aria-pressed=true] b { background: var(--teal-text); color: white }
 details, .empty { background: white; border: 1px solid var(--rule); border-radius: 14px;
   margin: 12px 0; box-shadow: 0 2px 4px #21222105, 0 6px 16px #21222103 }
 .empty { padding: 36px; text-align: center; color: var(--muted) }
@@ -95,7 +97,9 @@ details[open] summary > .icon { transform: rotate(180deg) }
 .branches { position: absolute; right: 0; top: 0; width: 35%; height: 100%;
   fill: none; stroke: #acb2b4; stroke-width: 1.5 }
 .branches .active { stroke: var(--tone); stroke-width: 2.4 }
+.pass .branches .active { stroke: var(--teal-line) }
 .node { position: relative; padding: 24px; background: #212426; color: white; border-radius: 10px;
+  container-type: inline-size;
   box-shadow: 0 5px 12px #181e2512, 0 2px 3px #181e2512 }
 .node::before { content: ''; position: absolute; left: -5px; width: 10px; height: 10px;
   top: calc(50% - 5px); background: var(--bright); border-radius: 50%; box-shadow: 0 0 0 2px #212426 }
@@ -104,6 +108,20 @@ details[open] summary > .icon { transform: rotate(180deg) }
 .result { color: var(--bright); font: 600 13px/1.5 var(--mono); gap: 8px; margin-bottom: 8px }
 .result .signal { color: var(--ink); background: var(--bright); width: 17px; height: 17px }
 .result .icon { width: 14px; height: 14px }
+.source-stack { display: none; position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  width: clamp(32px, 26cqi, 52px); fill: #292d30; stroke: #697174; stroke-linejoin: round;
+  stroke-linecap: round; pointer-events: none }
+.source-stack path { vector-effect: non-scaling-stroke; stroke-width: 1 }
+.source-stack .ruling { fill: none; stroke: #717a7c }
+.source-stack .omitted { display: none }
+.source-stack .picked { stroke: var(--bright); fill: color-mix(in srgb, var(--bright) 12%, #212426) }
+.source-stack .picked .ruling { stroke: var(--bright) }
+@container (min-width: 116px) {
+  .source-stack { display: block }
+  .node:has(.source-stack) > :is(.result, strong) { padding-right: clamp(40px, 30cqi, 60px) }
+  .node:has(.source-stack) strong { display: block }
+}
+@container (max-width: 165px) { .source-stack { right: 9px } }
 .pager { gap: 12px; margin-top: 10px; color: var(--muted); font: 12px var(--mono) }
 .pager button { color: var(--ink); width: 32px; height: 32px; background: white;
   border-radius: 6px; border: 1px solid var(--rule); font-size: 17px }
@@ -118,9 +136,9 @@ h3 { margin-bottom: 7px }
   border-bottom: 1px solid #eee; padding: 12px 26px }
 .coverage b { color: var(--muted); white-space: nowrap }
 .coverage a .icon { margin-left: 5px }
-.copy { background: #212426; color: white; padding: 11px 16px; border-radius: 8px;
-  gap: 9px; font-size: 14px; font-weight: 550; flex: none }
-.copy:hover { background: #414447 }
+.copy { background: var(--teal); color: var(--teal-ink); padding: 11px 16px; border-radius: 8px;
+  gap: 9px; font-size: 14px; font-weight: 600; flex: none }
+.copy:hover { background: var(--teal-text); color: white }
 .copy:active { transform: translateY(1px) }
 @media (max-width: 760px) {
   header, .bar { flex-direction: column; align-items: stretch; gap: 10px }
@@ -151,6 +169,7 @@ h3 { margin-bottom: 7px }
   .steps span { font-size: 12px }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .source-stack g { transition: fill .16s, stroke .16s }
   .branches path { transition: stroke .2s, stroke-width .2s }
   .source { transition: border-color .15s, background .15s, box-shadow .15s }
 }

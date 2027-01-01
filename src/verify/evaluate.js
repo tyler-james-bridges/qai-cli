@@ -22,16 +22,35 @@ function aggregateCriterionStatus(evidence) {
   return 'pass';
 }
 
+// A shared Git revision can identify different working copies. Keep each observation
+// intact, but don't combine passing browser checks without a common content hash.
+function snapshotConflict(evidenceByCriterion) {
+  const records = [...evidenceByCriterion.values()].flat()
+    .filter((item) => item.collector === 'browser.journey' && item.status === 'pass');
+  if (records.length < 2) return null;
+  const hashes = records.map((item) => item.subject?.snapshotSHA256);
+  if (hashes.some((hash) => typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash))) {
+    return 'Missing or invalid snapshot hash across browser checks.';
+  }
+  if (new Set(hashes).size !== 1) return 'Browser checks passed on different site snapshots.';
+  return null;
+}
+
 function evaluateCriteria(contract, evidenceByCriterion) {
+  const conflict = snapshotConflict(evidenceByCriterion);
   return contract.criteria.map((criterion) => {
     const evidence = evidenceByCriterion.get(criterion.id) || [];
-    const status = evidence.length === 0 ? 'needs_human_review' : aggregateCriterionStatus(evidence);
+    let status = evidence.length === 0 ? 'needs_human_review' : aggregateCriterionStatus(evidence);
     const failing = evidence.filter((item) => item.status === 'fail');
     const unresolved = evidence.filter((item) => item.status === 'needs_human_review');
     let reason;
     let humanAction = null;
 
-    if (status === 'fail') {
+    if (status === 'pass' && conflict && evidence.some((e) => e.collector === 'browser.journey')) {
+      status = 'needs_human_review';
+      reason = conflict;
+      humanAction = 'Record all browser checks against one unchanged site snapshot.';
+    } else if (status === 'fail') {
       reason = failing.map((item) => item.reason).join(' ');
     } else if (status === 'needs_human_review') {
       reason =

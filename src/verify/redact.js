@@ -10,8 +10,39 @@ const TOKEN_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
 ];
 
+// Numbers and objects are often ordinary data ("max_tokens": 4096, "tokens": {"input": 12}),
+// so those values are only masked when the key itself names a secret.
+const EXACT_SECRET_KEY =
+  /(?:authorization|password|secrets?|token|cookies?|credentials?|(?:api|private)[-_]?keys?)$/i;
+const NESTED_VALUE = String.raw`[[{](?:[^[\]{}]|[[{][^[\]{}]*[\]}])*[\]}]|-?\d[\d.eE+-]*`;
+const JSON_FIELDS = [
+  // "key": "value"
+  new RegExp(String.raw`(")([^"\\]+)"(\s*:\s*)("(?:[^"\\]|\\[^])*"?|${NESTED_VALUE})`, 'g'),
+  // The same field inside a JSON string: \"key\": \"value\"
+  new RegExp(
+    String.raw`(\\")([^"\\]+)\\"(\s*:\s*)` +
+      String.raw`(\\"(?:[^"\\]|\\\\(?:[^"\\]|\\["\\]))*(?:\\")?|${NESTED_VALUE})`,
+    'g',
+  ),
+];
+
+function redactJsonField(field, quote, key, colon, value) {
+  const ordinaryType = /^[-\d{]/.test(value);
+  if ((ordinaryType ? EXACT_SECRET_KEY : SENSITIVE_KEY).test(key)) {
+    return `${quote}${key}${quote}${colon}${quote}[REDACTED]${quote}`;
+  }
+  // The match swallowed any fields nested in this harmless one.
+  if (/^[[{]/.test(value)) return field.slice(0, -value.length) + redactJsonFields(value);
+  return field;
+}
+
+function redactJsonFields(text) {
+  return JSON_FIELDS.reduce((result, pattern) => result.replace(pattern, redactJsonField), text);
+}
+
 function redactString(value) {
-  let redacted = value;
+  // First, because the patterns below can consume a closing JSON quote.
+  let redacted = redactJsonFields(value);
 
   for (const pattern of TOKEN_PATTERNS) {
     redacted = redacted.replace(pattern, '[REDACTED]');

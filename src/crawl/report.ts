@@ -3,7 +3,7 @@ import { httpStatus } from './checks/http-status';
 import { missingContent, titleKey } from './checks/missing-content';
 import { performance } from './checks/performance';
 import { seoBasics } from './checks/seo-basics';
-import type { Comparison, Context, CrawlResult, FailOn, Page } from './types';
+import type { Comparison, Context, CrawlResult, FailOn, Page, RequiredLink } from './types';
 import type { UrlProof } from './url-proof';
 
 const checks = [brokenLinks, httpStatus, missingContent, performance, seoBasics];
@@ -44,8 +44,20 @@ export function audit(
   };
 }
 
+export function linkMet(link: RequiredLink) {
+  return link.head === 200 && !link.missing.length && !link.unverified.length;
+}
+
+export function linkSummary(link: RequiredLink) {
+  const { path, head, present, missing, unverified } = link;
+  const status = typeof head === 'number' ? `HTTP ${head}` : (head ?? 'failed');
+  return `Required link ${path}: ${present} present · ${missing.length} missing · ${unverified.length} unverified · HEAD ${status}`;
+}
+
 export function exitCode(result: CrawlResult, failOn: FailOn) {
   if (failOn === 'never') return 0;
+  const link = result.comparison?.requiredLink;
+  if (link && !linkMet(link)) return 1;
   const coverage = result.comparison?.coverage;
   if (coverage?.required && coverage.gaps.length) return 1;
   const candidates = result.comparison?.added ?? result.findings;
@@ -65,11 +77,19 @@ export function json(
   );
 }
 
-export function changes({ added, unchanged, resolved, unverified, coverage }: Comparison) {
+export function changes({
+  added,
+  unchanged,
+  resolved,
+  unverified,
+  coverage,
+  requiredLink,
+}: Comparison) {
   const findings = `${added.length} new · ${unchanged} existing · ${resolved.length} resolved · ${unverified} unverified`;
-  return coverage
+  const summary = coverage
     ? `${findings} · ${coverage.checked} of ${coverage.total} baseline ${coverage.total === 1 ? 'page' : 'pages'} checked`
     : findings;
+  return requiredLink ? `${summary} · ${linkSummary(requiredLink)}` : summary;
 }
 
 export function summary({ pages, errors, warnings, durationMs }: CrawlResult) {
@@ -87,8 +107,19 @@ export function markdown(
   if (failOn === 'never')
     lines.push('**Report only.** Findings and coverage gaps do not block this run.', '');
   if (result.comparison) {
-    const { added, unverified, coverage } = result.comparison;
+    const { added, unverified, coverage, requiredLink } = result.comparison;
     lines.push(`**Since baseline** · ${changes(result.comparison)}`, '');
+    if (requiredLink && !linkMet(requiredLink)) {
+      lines.push(
+        '## Required link check failed',
+        '',
+        'Every baseline page must link to the target and HEAD must return 200.',
+        '',
+      );
+      for (const path of requiredLink.missing) lines.push(`- Missing on ${code(path)}`);
+      for (const path of requiredLink.unverified) lines.push(`- Unverified on ${code(path)}`);
+      lines.push('');
+    }
     if (coverage?.gaps.length) {
       lines.push('## Coverage gaps', '');
       if (coverage.required && failOn !== 'never')
@@ -110,7 +141,11 @@ export function markdown(
       lines.push('');
     }
   }
-  if (!result.findings.length) return lines.join('\n') + '\nNo findings.\n';
+  if (!result.findings.length)
+    return (
+      lines.join('\n') +
+      (result.comparison?.requiredLink ? '\nNo crawl findings.\n' : '\nNo findings.\n')
+    );
 
   if (result.sharedBrokenLinks.length) {
     lines.push('## Shared broken links', '', '| Destination | Affected pages |', '| --- | ---: |');

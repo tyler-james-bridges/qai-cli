@@ -1,6 +1,36 @@
 # Changelog
 
-## 3.4.0 (unreleased)
+## 4.0.0
+
+First npm release since 3.3.0. It includes the changes listed under 3.4.0 below, which was never published to npm.
+
+### Breaking changes
+
+- Require Node 20.19 or newer. On older Node 20 releases, `qai crawl` fails to load.
+- `qai scan` and `qai review` exit 1 when a model reply is cut off or is not JSON, instead of reporting zero bugs. `analyzeWithAI` now rejects in that case.
+- `qai scan` rejects unsupported report formats. `sarif` was listed but never produced a report, so it is no longer listed.
+- In the scan action, `fail_on_bugs` now works in every report format, so a job can fail where it previously passed.
+- `qai generate` exits non-zero when no page loads or a model reply is unusable.
+- `qai verify` fails some contracts that passed by mistake, including a mismatched live revision with `equalsRevision: false`.
+- `qai risk` ignores global git config. If you rely on a global `safe.directory` setting, it now returns an error.
+
+### Security
+
+- `qai review` runs `git`, `gh` and `grep` without a shell, so file names, PR numbers and base refs cannot run as commands.
+- `qai generate` cannot write files outside `--out`.
+- `qai verify` redacts secrets inside JSON text.
+- Update dependencies with high-severity advisories in `axios` and `domutils`.
+
+### Fixes and performance
+
+- Playwright 1.58.2 hangs while installing Chromium on Node 26. If your project pins it, update to 1.66.1.
+- `qai scan` gives the model console and network errors from page load, and the accessibility tree.
+- The scan action now sets its `report`, `screenshots`, `bugs_found` and `critical_bugs` outputs.
+- `qai scan` waits at most 10 seconds for the network to settle, so pages that keep a request open no longer time out.
+- `qai check` requests the site and `/api/health` at the same time.
+- `qai generate` crawls each document once instead of once per in-page link.
+
+## 3.4.0 (not published to npm)
 
 - Compare previews with a prior audit using `--baseline`. Review new findings in the terminal, the PR comment, or an offline `--html` report.
 - Identify baseline pages the preview missed and optionally require full coverage in CI with `--require-coverage`.

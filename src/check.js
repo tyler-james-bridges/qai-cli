@@ -339,10 +339,7 @@ async function check(options = {}) {
   const startedAt = (options.now || new Date()).toISOString();
   const target = parseCheckUrl(options.url);
   const urls = probeUrls(target);
-  const observations = [];
-  for (const url of urls) {
-    observations.push(await fetchLive(url, options));
-  }
+  const observations = await Promise.all(urls.map((url) => fetchLive(url, options)));
   const evidence = observations.map((observation, index) =>
     observationEvidence(observation, index),
   );

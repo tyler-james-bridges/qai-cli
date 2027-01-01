@@ -30,6 +30,7 @@ async function collectWorkflow(check, context) {
   }
   if (!run.locator) unknowns.push('Immutable workflow locator is missing.');
   if (!run.headSha) unknowns.push('Workflow head SHA is missing.');
+  else if (typeof run.headSha !== 'string') unknowns.push('Workflow head SHA is not text.');
   else if (run.headSha.toLowerCase() !== context.contract.revision.toLowerCase()) {
     contradictions.push(`workflow ran on ${run.headSha}`);
   }

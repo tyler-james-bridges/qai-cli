@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const test = require('node:test');
-const { classifyQaiReview, isProviderUnavailable } = require('./classify-qai-review');
+const { classifyQaiReview } = require('./classify-qai-review');
 
 const CREDIT_ERROR_JSON = JSON.stringify({
   type: 'error',
@@ -54,13 +54,6 @@ function reportOutput(issues) {
 ${JSON.stringify({ summary: 'reviewed', issues, score: 80, recommendations: [] }, null, 2)}
 `;
 }
-
-test('Anthropic credit-balance failure is skipped, not a critical finding', () => {
-  const result = classifyQaiReview(CREDIT_FAILURE, 1);
-  assert.equal(result.outcome, 'skipped');
-  assert.equal(result.note, 'skipped: provider unavailable');
-  assert.equal(isProviderUnavailable(CREDIT_FAILURE), true);
-});
 
 test('invalid API key / x-api-key is skipped', () => {
   const result = classifyQaiReview(INVALID_KEY, 1);

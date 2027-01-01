@@ -10,6 +10,7 @@ qa-report.md
 qai-crawl-report.md
 qai-crawl.json
 qai-crawl.html
+benchmarks/results/
 
 # OS files
 .DS_Store

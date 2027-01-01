@@ -4,6 +4,8 @@ const { getProvider } = require('./providers');
 const { reviewPR, formatReviewMarkdown } = require('./review');
 const { generateTests } = require('./generate');
 
+const SCAN_FORMATS = ['markdown', 'json', 'all'];
+
 function dispatch(command) {
   if (command === 'review') {
     return runReview();
@@ -153,6 +155,12 @@ async function main() {
 
   if (!url) {
     console.error('Error: URL is required. Usage: qai scan <url>');
+    process.exit(1);
+  }
+  if (!SCAN_FORMATS.includes(outputFormat)) {
+    console.error(
+      `Error: Unsupported output format "${outputFormat}". Use one of: ${SCAN_FORMATS.join(', ')}.`,
+    );
     process.exit(1);
   }
 

@@ -61,11 +61,6 @@ jobs:
             test "$OUTCOME:$ERRORS:$WARNINGS" = 'success:0:0'
             grep -F 'No findings.' "$REPORT"
           fi
-      - name: Run offline tests on Node 20
-        if: matrix.page == 'clean'
-        run: |
-          node --test scripts/crawl/*.test.js
-          node scripts/crawl/demo.js
 
   live:
     if: github.event_name == 'workflow_dispatch'

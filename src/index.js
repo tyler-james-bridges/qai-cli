@@ -13,6 +13,13 @@ if (command === 'check' || isHttpUrl(command)) {
   else require('../dist/crawl').runCrawl(process.argv.slice(3));
 } else if (command === 'verify') {
   runVerify().catch(handleVerifyError);
+} else if (command === 'guard') {
+  require('./guard').runGuard(process.argv.slice(3)).catch(handleVerifyError);
+} else if (command === 'gauntlet') {
+  require('./gauntlet').runCli(process.argv.slice(3)).catch(handleVerifyError);
+} else if (command === 'journey') {
+  if (process.argv[3] === '--help' || process.argv[3] === '-h') printHelp();
+  else require('./journey').runJourney(process.argv.slice(3)).catch(handleVerifyError);
 } else if (command === 'risk') {
   // Loaded only for risk so check/verify never import the TypeSafe SDK.
   const { runRisk } = require('./risk');
@@ -53,8 +60,12 @@ Usage:
   qai <url>                         Same as check
   qai crawl <url> [options]         Audit a site with Firecrawl (FIRECRAWL_API_KEY)
   qai verify <contract> [options]   Replay a reviewed verification contract
+  qai guard [options]               Check whether the tests still catch known bugs
+  qai journey <contract> [options]  Check local HTML in an offline browser and save evidence
+  qai gauntlet [options]            Run, interrupt or replay the agent lab simulation
   qai risk [pr] [options]           Change-risk score for a local or PR diff
   qai flow <url> <goal> [options]   Playwright steps chosen by Jev
+  qai flow <url> --submit <button>  Verify a local form save without a model key
   qai help                          Show this help
   qai --version                     Show version
 
@@ -75,6 +86,7 @@ Crawl options:
   --html <path>               Write an interactive, offline audit report
   --baseline <path>           Compare with a prior JSON report; gate only new findings
   --require-coverage          Also fail if a baseline page could not be checked
+  --require-link <path>       Require this link on every baseline page and a direct HEAD 200
   --timeout <duration>        Overall deadline (default 120s)
   --budget-ms <n>             Crawl-time response budget (default 3000)
   Exit 0 below threshold, 1 for findings at threshold, 2 for tool errors.
@@ -86,6 +98,14 @@ Verify options:
   --json                      Emit one JSON document to stdout
   --out <path>                Persist report without overwriting files
 
+Journey options:
+  --site <directory>          Local static HTML files with inline styles
+  --claim <file|->            Completion claim to record alongside the evidence
+  --out <new-directory>       Save contract, claim, observations, screenshots and verdict
+  --jobs <n>                  Concurrent browser journeys, 1 to 8 (default 3)
+  --chrome                    Use installed Chrome instead of Playwright Chromium
+  --json                      Emit the verification report on stdout
+
 Risk options:
   <number>                    PR number (uses gh pr diff)
   --base <branch>             Base branch for local diff (default: main)
@@ -96,7 +116,10 @@ Risk options:
 Flow options:
   <url>                       Page to open (http or https)
   <goal>                      Outcome to pursue, quoted if it contains spaces
+  --submit <button>           Exact button name on a disposable loopback app. Omit the goal.
+                              Requires --data for each field and --verify-create
   --data <key=value>          Fixed text when the key matches the field name
+  --verify-create <path>      Verify one new record via a same-origin JSON collection
   --max-steps <n>             Stop after n actions (default: 15, max: 100)
   --json                      Emit one JSON document to stdout
 
@@ -147,6 +170,9 @@ Examples:
   qai check https://ack-onchain.dev/api/health
   qai crawl https://preview.example.com --baseline main.json --html review.html
   qai verify .qai/task.json --claim completion.md
+  qai journey task.json --site public --claim completion.md --out proof
+  qai gauntlet --fault stockout,lost-ack --out lab-run
+  qai gauntlet --replay lab-run/trace.json
   qai risk --base main
   qai risk 42
   qai flow http://127.0.0.1:3000 "Create a board, list, and card" --data board=Trip

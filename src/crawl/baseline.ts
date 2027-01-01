@@ -1,7 +1,14 @@
 import { CrawlError, httpUrl } from './options';
 import { reportRedactor } from './redact';
 import { readProof, route, type UrlProof } from './url-proof';
-import type { BaselineCoverage, Comparison, CrawlResult, Finding, Page } from './types';
+import type {
+  BaselineCoverage,
+  Comparison,
+  CrawlResult,
+  Finding,
+  Page,
+  RequiredLink,
+} from './types';
 
 export interface Baseline {
   urlProof?: UrlProof;
@@ -146,11 +153,20 @@ function retested(finding: Finding, page: Page, fullCoverage: boolean) {
   return true;
 }
 
+function linkEvidence(page: Page | undefined, target: string) {
+  if (!page?.linksAvailable || page.status !== 200 || page.finalUrl !== page.url || page.redirects)
+    return 'unverified';
+  const listed = page.links.includes(target);
+  if (page.requiredAnchor !== listed) return 'unverified';
+  return listed ? 'present' : 'missing';
+}
+
 export function compareBaseline(
   current: CrawlResult,
   baseline: Baseline,
   requireCoverage = false,
   matchedRoutes?: ReadonlySet<string>,
+  requirement?: { target: URL; head: RequiredLink['head'] },
 ): Comparison {
   // Hidden query values can collapse multiple different pages onto one identity.
   const pages = new Map<string, { count: number; page: Page }>();
@@ -187,6 +203,20 @@ export function compareBaseline(
     }
   }
   const fullCoverage = verified.size === coverage.total;
+  const requiredLink: RequiredLink | undefined = requirement && {
+    path: requirement.target.pathname,
+    head: requirement.head,
+    present: 0,
+    missing: [],
+    unverified: [],
+  };
+  if (requirement && requiredLink) {
+    for (const [source, count] of baseline.pageCounts) {
+      const evidence = linkEvidence(verified.get(source), requirement.target.href);
+      if (evidence === 'present') requiredLink.present++;
+      else for (let i = 0; i < count; i++) requiredLink[evidence].push(source);
+    }
+  }
   let unverified = 0;
   const prior = new Map<string, { warn: Finding[]; error: Finding[] }>();
   for (const finding of baseline.findings) {
@@ -226,11 +256,19 @@ export function compareBaseline(
   for (const matches of prior.values()) {
     for (const finding of [...matches.warn, ...matches.error]) {
       const page = verified.get(path(new URL(finding.url)));
-      if (page && retested(finding, page, fullCoverage)) resolved.push(finding);
+      if (
+        requirement &&
+        finding.check === 'broken-links' &&
+        route(finding.target, finding.url) === requirement.target.pathname &&
+        (requirement.head !== 200 || linkEvidence(page, requirement.target.href) !== 'present')
+      ) {
+        unverified++;
+      } else if (page && retested(finding, page, fullCoverage)) resolved.push(finding);
       else unverified++;
     }
   }
   return {
+    ...(requiredLink && { requiredLink }),
     added,
     unchanged: current.findings.length - added.length,
     resolved,

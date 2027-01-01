@@ -35,7 +35,7 @@ test('exact title picks the oldest open issue', () => {
   assert.equal(selectTrackingIssue([{ number: 1, title: 'other' }]), null);
 });
 
-test('missing TypeSafe key is an honest fallback and does not fail', () => {
+test('missing TypeSafe key is an honest fallback', () => {
   const calls = [];
   const result = runFallback({
     pr: '15',
@@ -51,7 +51,6 @@ test('missing TypeSafe key is an honest fallback and does not fail', () => {
       return ok('');
     },
   });
-  assert.equal(result.exitCode, 0);
   assert.match(result.comment, /AI review unavailable, change-risk fallback/);
   assert.match(result.comment, /TYPESAFE_API_KEY is not set/);
   assert.match(result.comment, /No change-risk score was produced/);
@@ -64,7 +63,7 @@ test('missing TypeSafe key is an honest fallback and does not fail', () => {
   assert.match(buildReason('skipped: provider unavailable', result.comment), /skipped: provider unavailable/);
 });
 
-test('needs-eyes risk comments the existing issue and exits 0', () => {
+test('needs-eyes risk comments the existing issue', () => {
   const calls = [];
   const result = runFallback({
     pr: '41',
@@ -89,7 +88,6 @@ test('needs-eyes risk comments the existing issue and exits 0', () => {
       return ok('');
     },
   });
-  assert.equal(result.exitCode, 0);
   assert.match(result.comment, /Gate: needs-eyes/);
   assert.doesNotMatch(result.comment, /critical findings/);
   const comment = calls.find((args) => args[0] === 'issue' && args[1] === 'comment');

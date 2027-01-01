@@ -29,13 +29,12 @@ async function collectClaimCoverage(check, context) {
 
 function claimContradictsId(claim, id) {
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const line = claim
+  const names = new RegExp(`(^|[^A-Za-z0-9_-])${escaped}([^A-Za-z0-9_-]|$)`);
+  const adverse =
+    /\b(fail(?:ed|s|ure)?|not\s+done|never\s+ran|did\s+not|incomplete|broken|error)\b/i;
+  return claim
     .split(/\r?\n|(?<=[.!?])\s+/)
-    .find((segment) => new RegExp(`(^|[^A-Za-z0-9_-])${escaped}([^A-Za-z0-9_-]|$)`).test(segment));
-  if (!line) return false;
-  return /\b(fail(?:ed|s|ure)?|not\s+done|never\s+ran|did\s+not|incomplete|broken|error)\b/i.test(
-    line,
-  );
+    .some((segment) => names.test(segment) && adverse.test(segment));
 }
 
 module.exports = collectClaimCoverage;

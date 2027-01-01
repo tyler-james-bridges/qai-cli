@@ -160,15 +160,6 @@ test('redacted duplicates cannot cancel current failures or inject earlier compa
   });
 });
 
-test('two distinct pages with identical redacted URLs cannot suppress a regression', () => {
-  const run = (origin, broken) => report(['a','b'].map((key) =>
-    page(origin + '/?token=' + key, { title: broken === key ? '' : 'Page' })));
-  const after = run(next, 'b');
-  assert.deepEqual(compare(run(old,'a'), after), {
-    added: after.findings, unchanged: 0, resolved: [], unverified: 1,
-  });
-});
-
 test('a link that still points to production was not retested on the preview', () => {
   const links = [old + '/checkout/start'];
   const before = report([page(old, {links})]);

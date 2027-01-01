@@ -36,3 +36,26 @@ jobs:
             python3 -c "import yaml; yaml.safe_load(open('$file'))" || exit 1
           done
           echo "All workflow files are valid YAML"
+
+  test:
+    # Ubuntu 24.04 has every library the locked Chromium needs, so no apt step is required.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install chromium --only-shell
+
+      - name: Test
+        run: npm test

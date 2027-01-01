@@ -97,7 +97,7 @@ export async function fetchPages(options: Options, apiKey: string) {
       ) {
         invalidResponse('document status');
       }
-      const page = toPage(source.href, doc);
+      const page = toPage(source.href, doc, options.requiredLink);
       const prior = byUrl.get(source.href);
       if (prior && !isDeepStrictEqual(prior, page)) {
         throw new CrawlError('Firecrawl returned conflicting results for a URL. Retry the audit.');

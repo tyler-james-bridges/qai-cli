@@ -30,6 +30,17 @@ test('a cross-origin document base must keep relative URLs external', () => {
   assert.deepEqual(page.links, ['https://outside.test/docs/guide', 'https://outside.test/support']);
 });
 
+test('checkout keeps the selected plan and deduplicates only fragment changes', () => {
+  const page = toPage(url, {
+    rawHtml: '<base href="/sale/">',
+    links: ['checkout?plan=starter#pay', 'checkout?plan=team#pay', 'checkout?plan=team#review'],
+  });
+  assert.deepEqual(page.links, [
+    url + 'sale/checkout?plan=starter',
+    url + 'sale/checkout?plan=team',
+  ]);
+});
+
 test('raw document title excludes SVG labels and wins over cleaned HTML and metadata', () => {
   const page = toPage(url, {
     rawHtml: `<html><head><title>Shop &amp; Pay</title></head><body>${icon}</body></html>`,

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "reference": "49aebd781b504ac2b56806f5bcb0982ff4b87706",
+  "suite": "scripts/crawl/page.test.js",
+  "module": "src/crawl/page.ts",
+  "equivalent": {"from": "links.add(link.href)", "to": "links.add(String(link.href))"},
+  "files": {
+    "src/crawl/page.ts": "dist/crawl/page.js",
+    "src/crawl/options.ts": "dist/crawl/options.js",
+    "scripts/crawl/fixtures/example-batch.json": "scripts/crawl/fixtures/example-batch.json"
+  },
+  "cases": [
+    {
+      "id": "checkout-base",
+      "behavior": "Resolve a relative checkout link from the document base, as the browser does.",
+      "revision": "f5e625848efd5fa915ef6546a6ab2c7d30bd339e",
+      "witness": "resolve relative links against the first document base, relative to the final URL"
+    },
+    {
+      "id": "icon-title",
+      "behavior": "An SVG icon title must not become the page title.",
+      "revision": "175557d8e7e62a522d251551ff046065e9e8c082",
+      "witness": "an icon alone cannot supply a missing page title"
+    },
+    {
+      "id": "checkout-plan",
+      "behavior": "Keep two checkout URLs distinct when only the selected plan differs. Ignore fragments.",
+      "replace": {"from": "links.add(link.href)", "to": "links.add(link.origin + link.pathname)"}
+    },
+    {
+      "id": "checkout-key",
+      "behavior": "Preserve the plan parameter name, even when the count stays the same.",
+      "replace": {"from": "links.add(link.href)", "to": "links.add(link.href.replace('?plan=', '?tier='))"}
+    }
+  ]
+}

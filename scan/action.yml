@@ -65,19 +65,23 @@ inputs:
     required: false
     default: 'false'
   output_format:
-    description: 'Report format: markdown, json, sarif'
+    description: 'Report format: markdown, json, all'
     required: false
     default: 'markdown'
 
 outputs:
   report:
     description: 'Path to the QA report file'
+    value: ${{ steps.qa-test.outputs.report }}
   screenshots:
     description: 'Path to screenshots directory'
+    value: ${{ steps.qa-test.outputs.screenshots }}
   bugs_found:
     description: 'Number of bugs found'
+    value: ${{ steps.qa-test.outputs.bugs_found }}
   critical_bugs:
     description: 'Number of critical/high severity bugs'
+    value: ${{ steps.qa-test.outputs.critical_bugs }}
 
 runs:
   using: 'composite'
@@ -138,11 +142,14 @@ runs:
     - name: Check for critical bugs
       if: ${{ inputs.fail_on_bugs == 'true' }}
       shell: bash
+      env:
+        CRITICAL: ${{ steps.qa-test.outputs.critical_bugs }}
       run: |
-        if [ -f "qa-report.json" ]; then
-          CRITICAL=$(cat qa-report.json | jq '.bugs | map(select(.severity == "critical" or .severity == "high")) | length')
-          if [ "$CRITICAL" -gt 0 ]; then
-            echo "::error::Found $CRITICAL critical/high severity bugs"
-            exit 1
-          fi
+        if ! [[ "$CRITICAL" =~ ^[0-9]+$ ]]; then
+          echo "::error::The scan did not report a critical/high bug count"
+          exit 1
+        fi
+        if [ "$CRITICAL" -gt 0 ]; then
+          echo "::error::Found $CRITICAL critical/high severity bugs"
+          exit 1
         fi

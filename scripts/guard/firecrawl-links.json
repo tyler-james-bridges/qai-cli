@@ -1,0 +1,13 @@
+{
+  "job": "https://github.com/tyler-james-bridges/qai-cli/actions/runs/49661921180/job/152962561705",
+  "recorded": "2026-12-15",
+  "artifact": "live-smoke/qai-crawl.json",
+  "sha256": "21a7190040ad41d2f22c421387c2f7d9b5ba4d0320d0aa7e535c1845060b1def",
+  "pages": [
+    ["https://docs.firecrawl.dev/features/map", "https://www.firecrawl.dev/playground?endpoint=map"],
+    ["https://docs.firecrawl.dev/features/crawl", "https://www.firecrawl.dev/playground?endpoint=crawl"],
+    ["https://docs.firecrawl.dev/features/scrape", "https://www.firecrawl.dev/playground?endpoint=scrape"],
+    ["https://docs.firecrawl.dev/features/search", "https://www.firecrawl.dev/playground?endpoint=search"]
+  ],
+  "excluded": "https://docs.firecrawl.dev/features/batch-scrape"
+}

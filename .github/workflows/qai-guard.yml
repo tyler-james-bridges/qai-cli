@@ -1,0 +1,52 @@
+name: QAI test protection
+on:
+  pull_request:
+    paths:
+      - 'scripts/crawl/page.test.js'
+      - 'src/crawl/page.ts'
+      - 'src/guard/**'
+      - 'scripts/guard/**'
+      - 'qai.guard.json'
+      - '.github/workflows/qai-guard.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+      - name: Select the base branch's rules and runner when available
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE:qai.guard.json"; then
+            git switch --detach "$BASE"
+          else
+            echo 'Initial setup: reviewing the proposed guard configuration.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Challenge the test suite
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+          PROPOSED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node src/index.js guard --base "$BASE" --candidate "$PROPOSED" --out guard-result >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the repair brief and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-protection
+          path: guard-result/
+          if-no-files-found: warn
+          retention-days: 7

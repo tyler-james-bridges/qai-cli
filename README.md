@@ -96,11 +96,7 @@ Expect exit `1`. Substitute `repair.json` for `0` or `incomplete.json` for `2`. 
 npm install -g qai-cli
 ```
 
-The published `3.3.0` CLI has `scan`, `review` and `generate`. For the newer commands in this checkout, run `npm ci` and use `node src/index.js` in place of `qai`. For example:
-
-```bash
-node src/index.js crawl --help
-```
+Versions before 4.1.0 only have `scan`, `review` and `generate`. Run `qai --version` to check yours. To run from this checkout instead, run `npm ci` and use `node src/index.js` in place of `qai`.
 
 ## What did this preview break?
 

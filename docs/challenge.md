@@ -4,7 +4,7 @@ Pick a short, stable label in your Chromium test. Keep the content assertion. [P
 
 ## Protect an existing Playwright test
 
-Use this checkout as a local development dependency. The published 3.3.0 release lacks the `qai-cli/challenge` export.
+Install version 4.1.0 or newer with `npm install --save-dev qai-cli`. Earlier npm releases lack the `qai-cli/challenge` export.
 
 ```js
 const { assertPainted } = require('qai-cli/challenge');

@@ -22,16 +22,6 @@ updates:
       # Allow security and runtime updates for dependencies
       - dependency-type: 'production'
       - dependency-type: 'development'
-    # Auto-merge security patches
-    auto-merge:
-      enabled: true
-      type: 'squash'
-    # Skip for major version updates (require manual review)
-    ignore:
-      - dependency-name: '@anthropic-ai/claude-code'
-        # Major version updates require manual review
-        update-types:
-          - 'version-update:semver-major'
 
   # GitHub Actions
   - package-ecosystem: 'github-actions'
@@ -46,6 +36,3 @@ updates:
     commit-message:
       prefix: 'ci(actions):'
       include: 'scope'
-    auto-merge:
-      enabled: true
-      type: 'squash'
